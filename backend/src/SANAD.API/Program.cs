@@ -14,9 +14,12 @@ using SANAD.API.Middleware;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Auth;
 using SANAD.Application.Features.CurrentUser;
+using SANAD.Application.Features.Families;
 using SANAD.Infrastructure.Configuration;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
+using SANAD.Infrastructure.Persistence.Repositories;
+using SANAD.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -90,6 +93,7 @@ builder.Services
     .Validate(options => options.LifetimeDays > 0, "RefreshToken:LifetimeDays must be greater than zero.")
     .ValidateOnStart();
 var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+builder.Services.AddOptions<EncryptionOptions>().Bind(builder.Configuration.GetSection(EncryptionOptions.SectionName));
 if (string.IsNullOrWhiteSpace(jwt.Secret) || Encoding.UTF8.GetByteCount(jwt.Secret) < 32)
 {
     throw new InvalidOperationException(
@@ -159,6 +163,9 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddHostedService<ExpiredRefreshTokenCleanupService>();
 builder.Services.AddScoped<ICurrentUserReader, CurrentUserReader>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IFamilyRepository, FamilyRepository>();
+builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
+builder.Services.AddScoped<IFamilyService, FamilyService>();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
