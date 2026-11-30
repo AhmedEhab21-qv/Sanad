@@ -13,16 +13,23 @@ other-language requirements or translations without approval.
 
 This README is the entry point for all developers and AI agents. Read
 [`docs/integration/module-contracts.md`](docs/integration/module-contracts.md)
-before implementing or reviewing a business feature.
+before implementing or reviewing a business feature. For any account,
+registration, authorization, beneficiary-data, or financial workflow, also
+read Sections 4–5 of
+[`docs/requirements/requirements.md`](docs/requirements/requirements.md), the
+authoritative source for roles and permission boundaries. Do not infer or
+expand permissions; unresolved access remains denied until approved.
 
 ## What is implemented
 
 ### Backend
 - .NET 10 (LTS) ASP.NET Core Web API in a Clean Architecture solution.
-- ASP.NET Core Identity with the six agreed roles, SQL Server/EF Core, and JWT bearer authentication.
-- `POST /api/auth/login`, protected `GET /api/me`, `GET /api/test/authenticated`, and Manager-only `GET /api/test/manager`.
+- ASP.NET Core Identity with eight recognized roles, SQL Server/EF Core, 15-minute JWT bearer tokens, refresh-token rotation, lockout, and rate-limited authentication endpoints.
+- `POST /api/auth/login`, `/api/auth/register`, `/api/auth/refresh`, `/api/auth/logout`, protected `GET /api/me`, and role-protected authorization test endpoints.
 - Consistent `ApiResponse<T>` envelope, global model-validation mapping, exception middleware, CORS, Swagger with JWT support, health check, and structured logging.
-- EF Core migration `InitialIdentity` for Identity tables and role seed data.
+- EF Core migration `InitialIdentity` creates the ASP.NET Core Identity tables.
+  At application startup, `IdentitySeeder` creates the eight role records and
+  provisions the configured initial accounts.
 - xUnit unit and integration tests for health, login, validation, authorization, and the reference `/api/me` feature.
 
 ### Frontend
@@ -71,6 +78,9 @@ The ownership is verified against
 See the [module contracts](docs/integration/module-contracts.md) for the
 complete ERD inventory, shared references, relationship cardinalities,
 Identity decisions, integrity constraints, and remaining design questions.
+The approved ERD links each Beneficiary Identity user to exactly one family
+and represents guest donations without a Donor account or category; these
+documentation decisions are not yet implemented in the application or schema.
 
 ## Module dependencies and shared data
 
@@ -148,20 +158,48 @@ The API intentionally has no JWT secret in source control and fails fast if `Jwt
 $env:Jwt__Secret = 'replace-with-a-random-secret-at-least-32-characters-long'
 $env:ConnectionStrings__Default = 'Server=localhost;Database=SANAD;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true'
 
-# Optional, Development only: creates the initial Manager on startup.
+# Required in all environments: provision the initial SuperAdmin.
+$env:Seed__SuperAdminEmail = 'admin@example.test'
+$env:Seed__SuperAdminPassword = 'REPLACE_WITH_A_SECURE_PASSWORD_123'
+
+# Optional, Development only: creates an initial Manager on startup.
 $env:Seed__ManagerEmail = 'manager@example.test'
 $env:Seed__ManagerPassword = 'REPLACE_WITH_LOCAL_DEV_PASSWORD_123'
 ```
 
-Replace the placeholder secret and password with local values; the shown strings are examples only.
+Use .NET User Secrets in development or environment variables/a secure secret
+manager in deployment; do not commit real credentials. The shown values are
+placeholders only.
 
-All six roles are seeded on startup. Without `Seed__ManagerEmail` and `Seed__ManagerPassword`, no user is created; there is deliberately no public registration endpoint in the foundation.
+For development, store secrets with .NET User Secrets instead of shell history
+or committed files:
 
-Apply the Identity migration before first run:
+```powershell
+dotnet user-secrets set "Jwt:Secret" "<random-secret-at-least-32-bytes>" --project backend/src/SANAD.API
+dotnet user-secrets set "Seed:SuperAdminEmail" "<initial-admin-email>" --project backend/src/SANAD.API
+dotnet user-secrets set "Seed:SuperAdminPassword" "<unique-password>" --project backend/src/SANAD.API
+```
+
+The database migration and application seeding are separate operations:
+`InitialIdentity` creates the Identity schema, while `IdentitySeeder` runs at
+API startup to ensure all eight roles and provision the configured SuperAdmin.
+Seeding never resets an existing password. If the configured account already
+exists without roles, startup fails and requires manual verification before
+role assignment. The optional Manager seed is Development-only. Public
+registration accepts only Donor or Beneficiary; Donor sign-in stays blocked
+until email verification delivery is implemented. Expired refresh-token records
+are cleaned at startup and once daily afterward.
+
+Apply the Identity migration before starting the API for the first time. This
+command creates the database tables; it does not create role or user records:
 
 ```bash
 dotnet ef database update --project backend/src/SANAD.Infrastructure --startup-project backend/src/SANAD.API
 ```
+
+After migration, start the API with the required SuperAdmin credentials
+configured. Application startup then runs `IdentitySeeder` to create the role
+records and provision the initial account.
 
 ### Frontend
 
@@ -189,21 +227,30 @@ npm install
 npm run dev
 ```
 
-Sign in with the seeded Manager account to see the dashboard and the Manager-only page. Other roles see the dashboard but are redirected to `/access-denied` for the Manager route.
+Sign in with an account configured for the frontend. The frontend Manager
+screen remains a role-gated smoke-test page, not a staff-management feature.
 
 ## API surface
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/health` | Anonymous | Liveness check (plain response, not `ApiResponse<T>`) |
-| `POST` | `/api/auth/login` | Anonymous | Returns a JWT and the user's roles |
+| `POST` | `/api/auth/login` | Anonymous, rate-limited | Returns a 15-minute JWT, refresh token, and user's roles |
+| `POST` | `/api/auth/register` | Anonymous, rate-limited | Creates a Donor or Beneficiary account only |
+| `POST` | `/api/auth/refresh` | Anonymous, rate-limited | Rotates a one-time refresh token |
+| `POST` | `/api/auth/logout` | Anonymous, rate-limited | Revokes the supplied refresh token |
 | `GET` | `/api/me` | Authenticated | Reference feature: current user profile |
 | `GET` | `/api/test/authenticated` | Authenticated | Confirms JWT authentication |
-| `GET` | `/api/test/manager` | Manager | Confirms role authorization |
+| `GET` | `/api/test/manager` | Manager | Confirms Manager-role authorization |
+| `GET` | `/api/test/staff-administration` | SuperAdmin | Confirms staff-administration policy authorization |
 
 ## Token storage decision
 
-The access token is stored only in React memory, not `localStorage` or `sessionStorage`. A page reload returns the user to `/login`; there is no refresh-token flow yet. Frontend route guards improve UX only — every protected API call is authorized by the backend. A `401` response clears auth state and redirects the user to login.
+The API now issues and rotates refresh tokens. The React client still stores
+only the access token in memory and does not yet call the refresh or logout
+endpoints; a page reload returns the user to `/login`. Frontend route guards
+improve UX only — every protected API call is authorized by the backend. A
+`401` response clears auth state and redirects the user to login.
 
 ## Verification commands
 
@@ -226,7 +273,8 @@ Exact results of the latest run are reported in the final handoff message. Integ
 - `docs/team/README.md` — official Developer 1–5 assignments and coordination
   guide.
 - `docs/decisions/ADR-001-dotnet-10-lts.md` — framework/package decision.
-- `docs/requirements/requirements.md` — requirements skeleton.
+- `docs/requirements/requirements.md` — detailed requirements and authoritative
+  account registration, role, privacy, and workflow decisions.
 - `docs/decisions/ADR-template.md` — template for future decisions.
 
 ## AI agent setup
@@ -238,4 +286,7 @@ Exact results of the latest run are reported in the final handoff message. Integ
 
 ## Scope boundary
 
-Do not add the five business modules, payment gateways, document workflows, notifications, fund allocation, payouts, or microservices without an explicit request and design decision. Authorization, validation, privacy, and auditability remain backend responsibilities for any future module.
+Do not add the five business modules, payment gateways, document workflows, notifications, fund allocation, payouts, or microservices without an explicit request and design decision. Authorization, validation, privacy, and auditability remain backend
+responsibilities for any future module. Before implementation, compare all
+role-specific actions and data fields with the approved requirements; do not
+expand permissions or treat current foundation behavior as the target.
