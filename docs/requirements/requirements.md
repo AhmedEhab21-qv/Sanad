@@ -164,7 +164,7 @@ SANAD distinguishes public account types, staff roles, and guest donation:
 | --- | --- | --- |
 | Super Admin | Staff account created and assigned through the administrative process; initial account provisioned by secure, idempotent seeding | Manages staff accounts, staff roles and access, and system-level administration. This role does not automatically grant access to beneficiary cases, identity documents, donations, allocations, or payouts, or authorize charity operations. |
 | Manager | Staff account created and assigned by Super Admin | Reviews system eligibility recommendations and makes the final eligibility decision; may override the recommendation only with a reason while preserving both recommendation and decision. The only role that may deactivate/reactivate a family account; deactivation requires a reason. Participates in the approved payout authorization step. |
-| Document Reviewer / Validator | Staff account created and assigned by Super Admin | Verifies National IDs and submitted documents; handles correction requests and verification outcomes; records whether each specific need is suitable for partial assistance and why, or requires full assistance and why partial assistance is unsuitable. Does not decide final family eligibility, authorize allocation, or execute payouts. |
+| Document Reviewer / Validator | Staff account created and assigned by Super Admin | Verifies National IDs and submitted documents; handles correction requests and verification outcomes; records whether each specific need is suitable for partial assistance and why, or requires full assistance and why partial assistance is unsuitable. May read the family identity profile required for verification under Section 4.3, but must not receive needs assessment, scoring/ranking/priority, eligibility recommendations, financial, allocation, or payout data. Does not decide final family eligibility, authorize allocation, or execute payouts. |
 | Field Officer | Staff account created and assigned by Super Admin | Performs family valuation and needs assessment using a case reference and only the non-identifying assessment information needed, including household size, income, expenses, housing conditions, and medical and education needs. Must not access names, contact information, National IDs, identity documents, or unnecessary identifying information; must not perform identity verification or family registration. |
 | Payout Auditor | Staff account created and assigned by Super Admin | Performs only the assigned payout auditing responsibilities in the approved payout workflow. Do not infer access to identity information or unrelated modules. |
 | Treasurer | Staff account created and assigned by Super Admin | Executes payouts only after required Manager authorization and Payout Auditor approval. Must not independently approve their own payout or gain unrelated module access. |
@@ -182,12 +182,14 @@ for assistance.
 The table defines responsibilities, not blanket access to all data needed to
 perform them. Apply least privilege and server-side authorization. Grant only
 the minimum data explicitly approved for a task; do not infer permissions from
-role names, entity ownership, UI visibility, or the ERD. In particular,
-beneficiary identity-data access for Manager, Payout Auditor, and Treasurer is
-**UNRESOLVED — REQUIRES DECISION**. Any access beyond the Document Reviewer’s
-identity/document verification task or the Field Officer’s explicitly
-non-identifying assessment view is not authorized by this requirements
-document.
+role names, entity ownership, UI visibility, or the ERD. Manager family
+identity-data access is explicitly approved in Section 4.2, and Document
+Reviewer identity-verification access is approved in Section 4.3. Beneficiary
+identity-data access for Payout Auditor and Treasurer remains
+**UNRESOLVED — REQUIRES DECISION**. Any access beyond the approved sections, the
+Document Reviewer’s approved verification scope, or the Field Officer’s
+explicitly non-identifying assessment view is not authorized by this
+requirements document.
 
 ### 4.1 Authorization and privacy requirements
 
@@ -213,11 +215,13 @@ document.
   their own donation information and anonymized impact updates.
 - **FR-ROLE-7:** Beneficiaries shall access only their own family's data and
   shall never receive another family's information or priority score.
-- **FR-ROLE-8:** Document Reviewer access shall be limited to National ID and
-  submitted-document information strictly necessary for verification, related
-  correction handling, and verification outcomes; it does not grant general
-  access to the identity profile. This role shall not receive final eligibility,
-  allocation, or payout authority.
+- **FR-ROLE-8:** Document Reviewer access shall be limited to the family identity
+  profile approved in Section 4.3 and to National ID and submitted-document
+  information strictly necessary for verification, related correction handling,
+  and verification outcomes. This role shall not receive needs assessment,
+  scoring/ranking/priority, eligibility recommendations, financial, allocation,
+  or payout data, and shall not decide final eligibility or authorize
+  allocation/payout.
 - **FR-ROLE-9:** Manager shall make final eligibility decisions and may
   override system recommendations only with a recorded reason. Preserve the
   original recommendation and final decision. Manager must not silently
@@ -239,15 +243,85 @@ document.
   not authorization.
 - **FR-ROLE-15:** Role-assignment changes shall be audit-logged and take effect
   on the next token refresh, subject to the approved token lifecycle. Any
-  explicitly approved access to beneficiary identity data shall also be
-  audit-logged.
+  explicitly approved access to beneficiary identity data, including Manager
+  family-profile reads under Section 4.2 and Document Reviewer verification
+  reads under Section 4.3, shall also be audit-logged.
 
-**UNRESOLVED — REQUIRES DECISION:** define whether Manager, Payout Auditor, or
-Treasurer may access any beneficiary identity information, and the exact
-minimum case, document, scoring, financial, and report fields each may view.
-Do not grant such access based on prior matrices, the ERD, or assumptions about
-their workflow. The exact read/update/export/delete permissions not defined
+**UNRESOLVED — REQUIRES DECISION:** define whether Payout Auditor or Treasurer
+may access any beneficiary identity information, and the exact minimum case,
+document, scoring, financial, and report fields Manager, Payout Auditor, and
+Treasurer may view. Manager family identity access is limited to the approved
+scope in Section 4.2, and Document Reviewer identity access is limited to
+Section 4.3. The exact document-verification fields Document Reviewer may view
+remain **UNRESOLVED — REQUIRES DECISION** and belong to Module 2. Do not grant
+access beyond those scopes based on prior matrices, the ERD, or assumptions
+about workflow. The exact read/update/export/delete permissions not defined
 above also require approval.
+
+### 4.2 Approved Manager family identity-data scope
+
+The project lead explicitly approved Manager read access to the full family
+identity profile so Manager can make final eligibility decisions and manage
+family accounts. This is the only approved beneficiary identity-data access for
+Manager; it does not grant access to documents, raw document files, financial
+records, or another module's data.
+
+For an individual family profile, Manager may receive:
+
+| Entity | Approved fields |
+| --- | --- |
+| `FAMILY` | `Id`, `HeadFullName`, `Address`, `Phone`, `Governorate`, `CreatedAt` |
+| `FAMILYMEMBER` | `Id`, `FamilyId`, `FullName`, `NationalId`, `BirthDate`, `Gender`, `Relation`, `IsProvider` |
+
+For the active-family list, Manager may receive only `Id`, `Governorate`,
+`CreatedAt`, `MemberCount`, and active state.
+
+Manager must not receive these internal identifiers in any API response:
+
+- `FAMILY.PrimaryBeneficiaryUserId`
+- `FAMILYMEMBER.NationalIdHash`
+
+Manager identity-data reads and family deactivation/reactivation actions shall
+be audit-logged under FR-ROLE-15. The Module 5 `AUDITLOG` integration is not
+implemented yet; until it exists, this approved scope is not fully compliant
+with the audit requirement and must be recorded as pending integration.
+
+The exact case, document, scoring, financial, and report fields visible to
+Manager remain **UNRESOLVED — REQUIRES DECISION**.
+
+### 4.3 Approved Document Reviewer identity-verification scope
+
+The project lead approved Document Reviewer read access to the family identity
+profile needed to verify National IDs and submitted documents. This scope exists
+only for verification and correction handling. It does not grant access to needs
+assessment, scoring, priority/ranking, eligibility recommendations, financial
+records, allocation, payouts, or unrelated case data.
+
+For an individual family under verification, the Document Reviewer may receive:
+
+| Entity | Approved fields |
+| --- | --- |
+| `FAMILY` | `Id`, `HeadFullName`, `Address`, `Phone`, `Governorate`, `CreatedAt` |
+| `FAMILYMEMBER` | `Id`, `FamilyId`, `FullName`, `NationalId`, `BirthDate`, `Gender`, `Relation`, `IsProvider` |
+
+For the active-family list, the Document Reviewer may receive only `Id`,
+`Governorate`, `CreatedAt`, `MemberCount`, and active state.
+
+The Document Reviewer must not receive these internal identifiers in any API
+response:
+
+- `FAMILY.PrimaryBeneficiaryUserId`
+- `FAMILYMEMBER.NationalIdHash`
+
+The Document Reviewer must not receive `SPECIFICNEED` data, scoring results,
+priority or ranking values, eligibility recommendations, financial records, or
+unrelated case data. Document metadata and raw document files are Module 2's
+scope and must be limited to the specific verification task.
+
+Document Reviewer identity-data reads shall be audit-logged under FR-ROLE-15.
+The Module 5 `AUDITLOG` integration is not implemented yet; until it exists,
+this approved scope is not fully compliant with the audit requirement and must
+be recorded as pending integration.
 
 ## 5. Functional requirements
 
@@ -328,24 +402,40 @@ the structural National ID parser.
 - **FR-CASE-2:** A case shall be associated with its family through an
   internal identifier and shall use an anonymous Case ID in operational
   workflows.
-- **FR-CASE-3:** The system shall support the case states `Draft`,
-  `PendingReview`, `Verified`, and `Rejected`, as named by the approved ERD.
-  The original workflow describes `Draft -> Pending Review -> Verified /
-  Rejected`.
+- **FR-CASE-3:** The system shall support the approved case states `Draft`,
+  `PendingReview`, `Verified`, `Rejected`, `Paused`, `Withdrawn`, and `Closed`.
+  The approved workflow is `Draft -> PendingReview` on Beneficiary submission
+  with a complete survey; `FieldAssessment` approval by the Field Officer and
+  `DocumentVerification` approval by the Document Reviewer while
+  `PendingReview`; `Verified` after document-verification approval; scoring;
+  `Eligibility` approval by the Manager; allocation/payout; then automatic
+  `Closed` after the final payout. Rejection at any approval step requires a
+  reason and moves the case to `Rejected`; the Beneficiary returns the same case
+  to `Draft` for correction and resubmission. `Paused` represents the
+  family-deactivation pause in FR-CASE-11 and `Withdrawn` represents beneficiary
+  withdrawal under FR-CASE-9.
 - **FR-CASE-4:** A case submission and each change of case state shall record
   the relevant actor, time, previous state, next state, and reason where
-  required. Case status history shall be immutable.
+  required. Case status history shall be immutable. Each approval decision
+  shall also be appended to the Module 1-owned, append-only `CASEAPPROVAL`
+  record with actor, step, decision, comment/reason, and decision time;
+  `CASEAPPROVAL` does not replace `CASESTATUSHISTORY`.
 - **FR-CASE-5:** A case shall not be scored for publication or receive aid
   until it is `Verified`.
 - **FR-CASE-6:** A case survey shall capture the assessment inputs listed in
   the approved ERD, including monthly income and rent, family size, housing
   type, provider status, children under six, chronic illness count, disability
   severity, medical expenditure, school-age children, children in school, and
-  home condition.
-- **FR-CASE-7:** A family may submit multiple cases over time, but may have
-  only one active case at a time. If an active case exists, the system shall
-  block another submission and explain why. Once the previous case is closed,
-  the family may submit another case.
+  home condition. A complete survey is required at submission; `SubmittedAt` is
+  set only then. The Beneficiary may edit the survey in `Draft`; a Field Officer
+  may edit it while `PendingReview` until `FieldAssessment` is approved, using
+  only non-identifying assessment information.
+- **FR-CASE-7:** A family may submit multiple cases over time, but only one case
+  at a time may be in an active state: `Draft`, `PendingReview`, `Verified`,
+  `Rejected`, or `Paused`. The system shall block another submission while one
+  exists and explain why. `Closed` and `Withdrawn` are not active; after a case
+  is `Closed`, the family may submit another case. A `Rejected` case is corrected
+  and resubmitted as the same case rather than replaced by a new case.
 - **FR-CASE-8:** Each case has its own assessment, needs, status, and priority
   calculation. Previous cases remain available for authorized historical
   reference.
@@ -357,12 +447,21 @@ the structural National ID parser.
 - **FR-CASE-10:** If funds were allocated before withdrawal, follow the
   approved allocation-reversal workflow. Never silently release or reuse
   allocated funds.
-- **FR-CASE-11:** Deactivating a family account pauses its active case.
-  Reactivation resumes that case from its previous workflow stage. Preserve
-  the original submission date and complete history.
+- **FR-CASE-11:** Deactivating a family account pauses its active case to
+  `Paused` and appends a `CASESTATUSHISTORY` record with the deactivation reason.
+  Reactivation selects the most recent `CASESTATUSHISTORY` record with
+  `ToStatus = Paused`, accumulates paused days, and resumes the case to that
+  record's `FromStatus`. Preserve the original `SubmittedAt` and complete history,
+  including deactivation and reactivation events in the immutable audit record
+  required by FR-CASE-12. If the prior status is missing from history, resume
+  fails rather than guessing.
 - **FR-CASE-12:** Only Manager may deactivate or reactivate a family account.
   Deactivation requires a mandatory reason. Notify the family of deactivation
-  or reactivation and include the reason where applicable.
+  or reactivation and include the reason where applicable. The recorded reason
+  describes the current deactivation and is cleared on reactivation. Each
+  deactivation and reactivation shall be appended to the immutable audit/history
+  record with the family ID, actor, event time, action, and the deactivation
+  reason; the current reason field is not the historical record.
 - **FR-CASE-13:** A family account remains active after all its cases are
   closed. A family may request account deletion only when it has no active
   cases or financial records. Account deletion must not delete legally
@@ -370,22 +469,30 @@ the structural National ID parser.
 - **FR-CASE-14:** Beneficiaries may request updates to submitted family
   information; the changes do not take effect until authorized staff review.
 
-**UNRESOLVED — REQUIRES DECISION:** the exact case-state transition graph,
-correction and resubmission path after rejection, conditions for reopening a
-case, and the point at which the one-to-one survey must exist are not defined.
-Align the case lifecycle and statuses to the approved ERD before implementation;
-do not change the ERD or invent status values to represent closure, withdrawal,
-or pause.
-The persistence shape for preserving both an eligibility recommendation and
-the Manager's final decision also requires an approved implementation contract;
-the decision history itself is required.
+**Approved case lifecycle:** the transition graph, transition authorization,
+rejection correction/resubmission path, and survey timing in FR-CASE-3–7 are
+approved. `CASE.CreatedByUserId` is required; `CASE.SubmittedAt` is nullable
+until the Beneficiary submits a complete survey. Case reads are role-scoped:
+the owning Beneficiary sees own cases with survey, approvals, and status
+history; Manager sees the approved case queue projection; Document Reviewer sees
+only `PendingReview`/`Verified` verification cases without survey; Field Officer
+sees only `PendingReview` non-identifying case data.
 
-**UNRESOLVED — REQUIRES DECISION:** Module 1 owns `CASE` and
-`CASESTATUSHISTORY`; Module 2 owns `DOCUMENT` and document verification. The
-original specification assigns case verification transitions to the Document
-Reviewer. The modules must agree on who owns and performs those transitions,
-the API contract, and the audit event before implementation. This does not
-change the agreed module ownership.
+**UNRESOLVED — REQUIRES DECISION:** exact document-level proof lifecycle and
+replacement/retention, detailed scoring formula decisions, allocation/payout API
+and event contracts, reopening conditions beyond same-case rejection
+resubmission, and exact case/document/scoring/financial fields not described
+above remain undefined and denied. The persistence shape for preserving both an
+eligibility recommendation and the Manager's final decision still requires an
+approved implementation contract; the decision history itself is required.
+
+Module 1 owns `CASE`, `CASESTATUSHISTORY`, and append-only `CASEAPPROVAL` and
+records all case transitions and approval decisions. Module 2 owns `DOCUMENT`
+and records the Document Reviewer's `DocumentVerification` step through the
+Module 1 case contract; it does not own case status. Document evidence fields,
+proof-level status, and document replacement/retention remain Module 2 decisions
+and are **UNRESOLVED — REQUIRES DECISION**; do not infer access to needs,
+scoring, financial, or unrelated case data.
 
 ### 5.3 Document verification
 
@@ -395,9 +502,11 @@ change the agreed module ownership.
 - **FR-DOC-2:** The original proof workflow shall support `Draft`,
   `Pending Review`, `Verified`, and `Rejected` states.
 - **FR-DOC-3:** Only the Document Reviewer shall verify or reject proofs.
-  Rejection shall require a reason. The case-verification state transition
-  owner remains subject to the Module 1/Module 2 contract and shall not be
-  treated as the final family eligibility decision.
+  Rejection shall require a reason. The case-level `DocumentVerification` step
+  is an ordered Module 1 approval step recorded in `CASEAPPROVAL`; approval
+  moves the case to `Verified`, rejection moves it to `Rejected`, and neither is
+  the final family eligibility decision. Document-level proof lifecycle fields
+  remain Module 2-owned.
 - **FR-DOC-4:** The reviewer queue shall identify cases by anonymous Case ID
   and display only evidence needed for review. It shall not display the
   identity profile, contact details, address, or full family composition.
@@ -420,8 +529,8 @@ change the agreed module ownership.
 
 **UNRESOLVED — REQUIRES DECISION:** the source does not define document
 replacement, resubmission, retention, permitted file counts, malware scanning,
-or whether verification status belongs to an individual document, the case, or
-both. Do not assume the case-state flow fully defines each document's lifecycle.
+or proof-level verification status. The case-level workflow is approved by
+FR-CASE-3 and FR-DOC-3; do not assume it defines each document's lifecycle.
 
 ### 5.4 Needs assessment and scoring
 
@@ -813,8 +922,9 @@ ERD.
 - **DR-3:** Family identity data shall be stored separately from case workflow
   data and linked only by an internal identifier. Case queries shall not expose
   the identity profile except to explicitly authorized roles for approved
-  purposes; permissions for Manager, Payout Auditor, and Treasurer remain
-  unresolved as stated in Section 4.
+  purposes; Manager family identity access is limited to Section 4.2, Document
+  Reviewer identity access is limited to Section 4.3, and permissions for Payout
+  Auditor and Treasurer remain unresolved as stated in Section 4.
 - **DR-4:** National ID and contact data shall be encrypted at rest. National
   IDs shall use AES-256-GCM.
   Duplicate detection shall use HMAC-SHA-256 with a dedicated secret key
@@ -832,8 +942,8 @@ ERD.
 
 ### 7.2 Ownership, identifiers, and cardinality decisions
 
-- **DR-6:** Module 1 owns family, family-member, case, case-survey, and
-  case-status-history data.
+- **DR-6:** Module 1 owns family, family-member, case, case-survey,
+  case-status-history, and append-only case-approval data.
 - **DR-7:** Module 2 owns document, scoring-rule-set, scoring-result, and
   specific-need data.
 - **DR-8:** Module 3 owns donor, donation-category, donation, and payment-
@@ -867,16 +977,18 @@ ERD.
   and `CategoryId`. Authenticated donations have a `DonorId` and no
   `GuestReceiptEmail`; their nullable `CategoryId` selects a category or the
   general fund.
-- A family may have only one active case at a time. Closure, withdrawal, and
-  pause lifecycle representation must be reconciled with the existing case-
-  status ERD without changing that approved ERD.
+- A family may have only one active case at a time (`Draft`, `PendingReview`,
+  `Verified`, `Rejected`, or `Paused`). `Closed` and `Withdrawn` are
+  terminal/non-active. The approved lifecycle, rejection resubmission, and
+  pause/resume behavior are defined in Section 5.2 and recorded in the canonical
+  ERD and module contracts.
 
 ### 7.3 History, ledger, allocation, and notification integrity
 
-- **DR-15:** Case status history and payout approvals are immutable historical
-  records. Audit records are generic, append-only records using controlled
-  entity names and identifiers; they shall not add a foreign key for every
-  business entity.
+- **DR-15:** Case status history, case approvals, and payout approvals are
+  immutable historical records. Audit records are generic, append-only records
+  using controlled entity names and identifiers; they shall not add a foreign
+  key for every business entity.
 - **DR-16:** A ledger entry shall have exactly one populated source reference:
   Donation, Allocation, or Payout. `EntryType` must match that reference:
   `Donation`, `Fee`, and `Refund` use Donation; `Allocation` uses Allocation;
@@ -893,17 +1005,24 @@ ERD.
   requires a null deletion timestamp. A deleting user ID may be null for
   system-initiated deletion.
 - **DR-21:** Soft deletion applies selectively as defined by the approved ERD.
-  Financial records, audit records, case-status history, payout approvals,
-  case surveys, and other entities without soft-delete fields shall not be
-  physically deleted through normal operations. No cascade physical deletion
-  shall erase related history.
-- **DR-22:** A family has at most one active case at a time; each case retains
-  its own history, assessment, needs, and priority. The lifecycle behavior in
-  Section 5.2 is required without changing the approved ERD.
+  Financial records, audit records, case-status history, case approvals, payout
+  approvals, case surveys, and other entities without soft-delete fields shall
+  not be physically deleted through normal operations. No cascade physical
+  deletion shall erase related history.
+- **DR-22:** A family has at most one active case at a time (`Draft`,
+  `PendingReview`, `Verified`, `Rejected`, or `Paused`). Each case retains its
+  own history, assessment, needs, and priority. A rejected case is returned to
+  `Draft` and resubmitted as the same case; `Closed` and `Withdrawn` are not
+  active.
 - **DR-23:** Donations remain financial records regardless of donor type.
   Payment transactions, confirmations, receipts, and ledger tracking apply to
   both authenticated and guest donations. Guest status does not imply a
   placeholder Donor account.
+- **DR-24:** Family deactivation and reactivation are immutable audit events.
+  The event record shall capture the family ID, actor, event time, action, and
+  the deactivation reason. `FAMILY.DeactivationReason` supports the current
+  deactivation state only and is cleared on reactivation; it is not the
+  historical record.
 
 **UNRESOLVED — REQUIRES DECISION:** define National ID canonicalization before
 HMAC calculation, key identifiers and rotation procedures, retention/erasure
@@ -923,9 +1042,13 @@ reports, notifications, and soft-deleted personal data also remain open.
   Apply OWASP Top 10 mitigations and rate-limit login and OTP endpoints.
 - **NFR-2 — Privacy:** Family identity and documents shall be protected by
   server-side authorization and automated tests that enforce the approved
-  least-privilege boundaries in Section 4. Do not treat Manager as the
-  automatic identity-data role; unresolved access must remain denied until
-  approved.
+  least-privilege boundaries in Section 4. Manager access is limited to the
+  explicitly approved family identity scope in Section 4.2; Document Reviewer
+  identity access is limited to the verification scope in Section 4.3; Payout
+  Auditor and Treasurer identity-data access remains denied until approved.
+  Tests shall assert that internal identifiers are not returned and that needs,
+  scoring/ranking, financial, and unrelated case data are excluded from these
+  scopes.
 - **NFR-3 — Performance:** The original target is 95% of API calls under
   800 ms for 500 concurrent users, and PDF reports under 10 seconds for
   10,000 rows. Workload and measurement method require validation.
@@ -1047,21 +1170,30 @@ unresolved rules or API shapes listed elsewhere.
 1. The person selects the Beneficiary public registration path; the system
    assigns the Beneficiary role and does not treat registration as an approval
    for assistance.
-2. The Beneficiary registers their family, submits an application and required
-   proofs, and receives an anonymous Case ID for operational tracking.
+2. The Beneficiary registers their family, creates a case with a complete
+   survey in `Draft`, submits it (setting `SubmittedAt`), and receives an
+   anonymous Case ID for operational tracking.
 3. The system validates National IDs and rejects duplicates.
-4. The Document Reviewer / Validator verifies National IDs and documents,
-   handles corrections, and records verification outcomes and per-need partial
-   assistance suitability as applicable.
-5. The Field Officer receives the Case ID and only the non-identifying
-   assessment information needed to complete valuation and assessment.
-6. The system records history. The case is ineligible for scoring and aid
-   until required verification is complete; the Manager makes the final
-   eligibility decision after reviewing system recommendations.
+4. The Field Officer reviews/edits only non-identifying assessment information
+   while `PendingReview` and records the `FieldAssessment` approval; rejection
+   requires a reason and returns the same case to `Draft` for correction and
+   resubmission.
+5. The Document Reviewer verifies National IDs and documents, handles
+   corrections, and records the `DocumentVerification` approval; approval moves
+   the case to `Verified`, while rejection requires a reason and moves it to
+   `Rejected`. The reviewer records per-need partial assistance suitability as
+   applicable.
+6. The system records each transition in `CASESTATUSHISTORY` and each decision
+   in append-only `CASEAPPROVAL`. Scoring produces the recommendation; the
+   Manager records `Eligibility` approval; after allocation and final payout the
+   case is automatically `Closed`.
 
-The exact data fields in Manager, Payout Auditor, and Treasurer views, and the
-Module 1/Module 2 case-status ownership contract, must be approved before
-implementation.
+The exact Manager case/document/scoring/financial fields, the exact Payout
+Auditor and Treasurer views, and detailed document-verification fields remain
+**UNRESOLVED — REQUIRES DECISION** and denied. Approved case reads are
+role-scoped under FR-CASE-3; Manager family identity access is approved in
+Section 4.2, and Document Reviewer identity-verification access is approved in
+Section 4.3.
 
 ### UC-3 — Score a case
 
@@ -1163,8 +1295,12 @@ They are not evidence that the feature is already implemented.
 - **AC-06:** API responses, documents, reports, and PDFs enforce the approved
   least-privilege data scopes. Field Officers never receive names, contact
   information, National IDs, or identity documents; Donors and Beneficiaries
-  never receive another family's information; Manager, Payout Auditor, and
-  Treasurer identity-data access remains denied until explicitly approved.
+  never receive another family's information; Manager receives only the family
+  identity scope approved in Section 4.2; Document Reviewer receives only the
+  identity-verification scope approved in Section 4.3 and never needs,
+  scoring/ranking, financial, allocation, or payout data; neither receives
+  `PrimaryBeneficiaryUserId` or `NationalIdHash`; Payout Auditor and Treasurer
+  identity-data access remains denied until explicitly approved.
 - **AC-07:** A Donor token receives HTTP 403 from case endpoints and cannot
   browse, search, or select cases.
 - **AC-08:** A Treasurer cannot execute before Auditor approval, and no user
@@ -1213,17 +1349,22 @@ the mathematically plausible expression by assumption.
 - Approve the eligibility rules and recommendation criteria reviewed by
   Manager, including how the recommendation is represented and preserved with
   the final decision.
-- Define how Beneficiary ownership is applied when authorizing case access.
-  The approved ERD now links the primary Beneficiary to `FAMILY`; `CASE` remains
-  linked through its family, and `CASE.CreatedByOfficerId` remains staff-
-  oriented. Do not replace these relationships with another ownership mapping.
+- Case access is scoped to the owning Beneficiary through `FAMILY`; `CASE`
+  remains linked through its family, and required `CASE.CreatedByUserId` records
+  the Identity user who created the case. Do not replace these relationships
+  with another ownership mapping.
 - Define the exact minimum case/document/scoring/financial fields visible to
-  Manager, Payout Auditor, and Treasurer; identity-data access for these roles
-  remains denied until explicitly decided.
-- Agree how Module 2's Document Reviewer changes Module 1-owned case status
-  and how proof status differs from case status.
-- Approve case correction/resubmission, reopening, survey timing, and all
-  transition authorization.
+  Manager, Payout Auditor, and Treasurer. Manager family identity-data access
+  is approved in Section 4.2; Document Reviewer identity-verification access is
+  approved in Section 4.3, while the exact document-verification fields remain
+  unresolved and belong to Module 2. Identity-data access for Payout Auditor and
+  Treasurer remains denied until explicitly decided.
+- Module 2's Document Reviewer records the approved `DocumentVerification`
+  step through the Module 1 case contract; proof status remains Module 2-owned
+  and distinct from case status.
+- Case correction/resubmission, survey completeness at submission, and
+  transition authorization are approved in Section 5.2; reopening beyond
+  same-case rejection resubmission remains unresolved.
 - Complete the role/permission matrix for reads, updates, exports, and
   deletion.
 - Define document replacement, storage, scanning, retention, and review
@@ -1295,13 +1436,40 @@ the mathematically plausible expression by assumption.
   ERD or create duplicate Identity tables.
 - **Canonical schema:** the older embedded ERD is not authoritative. The
   approved ERD and module contracts include current Identity references,
-  selective soft deletion, typed notification references, and the ledger
-  allocation reference. The canonical ERD remains unchanged by this document
-  update.
-- **Verification ownership:** the original assigns case verification to the
-  Document Reviewer, while project ownership places `CASE` in Module 1 and
-  `DOCUMENT` in Module 2. This is a coordination issue, not permission to
-  redistribute module ownership.
+  selective soft deletion, typed notification references, the ledger
+  allocation reference, and the approved case workflow. The canonical ERD is
+  amended by the recorded `FAMILY.DeactivationReason` and `CASEAPPROVAL`
+  decisions below.
+- **Family deactivation reason:** the approved ERD originally omitted the
+  mandatory reason required by FR-CASE-12 and FR-ROLE-10. The project lead
+  approved amending the canonical ERD and module contracts with nullable
+  `FAMILY.DeactivationReason` (max 500 characters), required by the deactivation
+  API when a Manager deactivates a family. This is not a new case status and
+  does not change role permissions. The reason is cleared on reactivation;
+  deactivation and reactivation history is retained in the immutable audit
+  record under FR-CASE-12 / DR-24.
+- **Case approval record:** the canonical ERD, module contracts, and
+  requirements add Module 1-owned append-only `CASEAPPROVAL`. It records
+  `Id`, `CaseId`, `ActorId`, `Step`, `Decision`, `Comment`, and `DecidedAt` for
+  `FieldAssessment`, `DocumentVerification`, and `Eligibility`; rejection
+  requires a reason. It preserves decisions separately from
+  `CASESTATUSHISTORY`.
+- **Manager family identity access:** the project lead explicitly approved
+  Manager read access to the full family identity profile in Section 4.2,
+  excluding the internal `FAMILY.PrimaryBeneficiaryUserId` and
+  `FAMILYMEMBER.NationalIdHash` fields. Payout Auditor and Treasurer
+  identity-data access remains unresolved and denied.
+- **Document Reviewer identity access:** the project lead approved Document
+  Reviewer read access to the family identity profile needed for National ID and
+  document verification in Section 4.3. The approval excludes needs assessment,
+  scoring/ranking/priority, eligibility recommendations, financial, allocation,
+  payout, and unrelated case data. Payout Auditor and Treasurer identity-data
+  access remains unresolved and denied.
+- **Verification ownership:** the approved workflow keeps `CASE`,
+  `CASESTATUSHISTORY`, and `CASEAPPROVAL` in Module 1 and `DOCUMENT` in Module 2.
+  The Document Reviewer records the Module 1-owned `DocumentVerification`
+  approval; this does not transfer case ownership or grant document, scoring,
+  financial, or unrelated case data beyond approved scopes.
 - **Validation technology:** the original names FluentValidation; current
   backend instructions specify DataAnnotations and application-level invariant
   checks. The functional requirement is input validation; follow the confirmed
