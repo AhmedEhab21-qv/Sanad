@@ -17,6 +17,7 @@ export function AppLayout() {
             Dashboard
           </NavLink>
           <NavLink to="/manager">Manager</NavLink>
+          <NavLink to="/payouts">عمليات الصرف</NavLink>
         </nav>
 
         <div className="header-actions">

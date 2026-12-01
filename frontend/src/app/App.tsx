@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AccessDeniedPage } from '../features/access/AccessDeniedPage'
 import { DesignPreviewPage } from '../features/design/DesignPreviewPage'
 import { ManagerPage } from '../features/manager/ManagerPage'
+import { PayoutsPage } from '../features/payouts/PayoutsPage'
 import { AppLayout } from '../layouts/AppLayout'
 
 export default function App() {
@@ -10,6 +11,7 @@ export default function App() {
       <Route element={<AppLayout />}>
         <Route index element={<DesignPreviewPage />} />
         <Route path="manager" element={<ManagerPage />} />
+        <Route path="payouts" element={<PayoutsPage />} />
         <Route path="access-denied" element={<AccessDeniedPage />} />
       </Route>
 
