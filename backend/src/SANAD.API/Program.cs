@@ -13,6 +13,7 @@ using SANAD.API.Configuration;
 using SANAD.API.Middleware;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Auth;
+using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
 using SANAD.Infrastructure.Configuration;
@@ -164,7 +165,9 @@ builder.Services.AddHostedService<ExpiredRefreshTokenCleanupService>();
 builder.Services.AddScoped<ICurrentUserReader, CurrentUserReader>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IFamilyRepository, FamilyRepository>();
+builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
+builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()

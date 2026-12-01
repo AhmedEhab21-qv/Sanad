@@ -1,0 +1,338 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SANAD.Application.Common;
+using SANAD.Application.Features.Families;
+using SANAD.Domain.Constants;
+using SANAD.Infrastructure.Persistence;
+
+namespace SANAD.IntegrationTests;
+
+public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
+    : IntegrationTestBase(factory)
+{
+    [Fact]
+    public async Task Manager_GetFamilyById_ReturnsIdentityProfileWithoutInternalFields()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        var response = await Client.SendAsync(GetWithToken($"/api/families/{family.Id}", token));
+        var json = await response.Content.ReadAsStringAsync();
+        var body = await ReadApiAsync<FamilyDto>(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(body.Succeeded);
+        Assert.NotNull(body.Data);
+        Assert.Equal("أحمد علي", body.Data.HeadFullName);
+        Assert.Equal("القاهرة", body.Data.Governorate);
+        Assert.Single(body.Data.Members);
+        Assert.Equal(family.NationalId, body.Data.Members[0].NationalId);
+
+        Assert.Contains("\"headFullName\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"address\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"phone\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"nationalId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"birthDate\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"nationalIdHash\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"primaryBeneficiaryUserId\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Manager_GetFamilies_ReturnsSummariesWithoutInternalIdentifiers()
+    {
+        await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        var response = await Client.SendAsync(GetWithToken("/api/families?page=1&pageSize=20", token));
+        var json = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"primaryBeneficiaryUserId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"nationalIdHash\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DocumentReviewer_GetFamilyById_ReturnsIdentityProfileWithoutInternalOrRestrictedData()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateDocumentReviewerTokenAsync();
+
+        var response = await Client.SendAsync(GetWithToken($"/api/families/{family.Id}", token));
+        var json = await response.Content.ReadAsStringAsync();
+        var body = await ReadApiAsync<FamilyDto>(response);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(body.Succeeded);
+        Assert.NotNull(body.Data);
+        Assert.Equal("أحمد علي", body.Data.HeadFullName);
+        Assert.Equal(family.NationalId, body.Data.Members[0].NationalId);
+
+        Assert.DoesNotContain("\"nationalIdHash\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"primaryBeneficiaryUserId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"specificNeed\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"priorityScore\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"ranking\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"eligibility\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"allocation\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"payout\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DocumentReviewer_GetFamilies_ReturnsSummariesWithoutIdentityFields()
+    {
+        await CreateFamilyAsync();
+        var token = await CreateDocumentReviewerTokenAsync();
+
+        var response = await Client.SendAsync(GetWithToken("/api/families?page=1&pageSize=20", token));
+        var json = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"headFullName\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"address\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"phone\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"nationalId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"members\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"primaryBeneficiaryUserId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"nationalIdHash\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DocumentReviewer_CannotDeactivateFamily()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateDocumentReviewerTokenAsync();
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = "Unauthorized attempt" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Beneficiary_GetOwnFamily_DoesNotExposeInternalFields()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await LoginAsync(family.Email, family.Password);
+
+        var response = await Client.SendAsync(GetWithToken("/api/families/me", token));
+        var json = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"nationalIdHash\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"primaryBeneficiaryUserId\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FieldOfficer_CannotReadFamilyProfile()
+    {
+        var family = await CreateFamilyAsync();
+        var (email, password) = await CreateUserAsync(AppRoles.FieldOfficer);
+        var token = await LoginAsync(email, password);
+
+        var response = await Client.SendAsync(GetWithToken($"/api/families/{family.Id}", token));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Manager_DeactivateAndReactivate_RecordsAndClearsReason()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        using var deactivate = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = "Duplicate family registration" })
+        };
+        deactivate.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var deactivateResponse = await Client.SendAsync(deactivate);
+        Assert.Equal(HttpStatusCode.OK, deactivateResponse.StatusCode);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Families
+                .IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == family.Id);
+
+            Assert.True(stored.IsDeleted);
+            Assert.NotNull(stored.DeletedAt);
+            Assert.False(string.IsNullOrWhiteSpace(stored.DeletedById));
+            Assert.Equal("Duplicate family registration", stored.DeactivationReason);
+        }
+
+        var hiddenResponse = await Client.SendAsync(GetWithToken($"/api/families/{family.Id}", token));
+        Assert.Equal(HttpStatusCode.NotFound, hiddenResponse.StatusCode);
+
+        using var reactivate = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/reactivate");
+        reactivate.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var reactivateResponse = await Client.SendAsync(reactivate);
+        Assert.Equal(HttpStatusCode.OK, reactivateResponse.StatusCode);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Families
+                .IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == family.Id);
+
+            Assert.False(stored.IsDeleted);
+            Assert.Null(stored.DeletedAt);
+            Assert.Null(stored.DeletedById);
+            Assert.Null(stored.DeactivationReason);
+        }
+    }
+
+    [Fact]
+    public async Task Manager_DeactivateWithoutReason_ReturnsBadRequest()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = string.Empty })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Manager_DeactivateWithWhitespaceReason_ReturnsBadRequest()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = "   " })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Manager_DeactivateWithReasonOver500Characters_ReturnsBadRequest()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await CreateManagerTokenAsync();
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = new string('x', 501) })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Beneficiary_CannotDeactivateFamily()
+    {
+        var family = await CreateFamilyAsync();
+        var token = await LoginAsync(family.Email, family.Password);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"/api/families/{family.Id}/deactivate")
+        {
+            Content = JsonContent.Create(new { reason = "Unauthorized attempt" })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task<CreatedFamily> CreateFamilyAsync()
+    {
+        var (email, password) = await CreateUserAsync(AppRoles.Beneficiary);
+        var token = await LoginAsync(email, password);
+        var nationalId = NewNationalId();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/families")
+        {
+            Content = JsonContent.Create(new
+            {
+                headFullName = "أحمد علي",
+                address = "١٢ شارع النيل، القاهرة",
+                phone = "+201234567890",
+                governorate = "القاهرة",
+                members = new[]
+                {
+                    new
+                    {
+                        fullName = "أحمد علي",
+                        nationalId,
+                        birthDate = "1990-01-01",
+                        gender = "Male",
+                        relation = "Head",
+                        isProvider = true
+                    }
+                }
+            })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+        var body = await ReadApiAsync<FamilyDto>(response);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(body.Succeeded);
+        Assert.NotNull(body.Data);
+
+        return new CreatedFamily(body.Data.Id, nationalId, email, password);
+    }
+
+    private async Task<string> CreateManagerTokenAsync()
+    {
+        var (email, password) = await CreateUserAsync(AppRoles.Manager);
+        return await LoginAsync(email, password);
+    }
+
+    private async Task<string> CreateDocumentReviewerTokenAsync()
+    {
+        var (email, password) = await CreateUserAsync(AppRoles.DocumentReviewer);
+        return await LoginAsync(email, password);
+    }
+
+    private static string NewNationalId()
+    {
+        var digits = Guid.NewGuid().ToString("N");
+        var suffix = string.Concat(digits.Take(13).Select(character => (char)('0' + (character % 10))));
+        return $"2{suffix}";
+    }
+
+    private sealed record CreatedFamily(Guid Id, string NationalId, string Email, string Password);
+}

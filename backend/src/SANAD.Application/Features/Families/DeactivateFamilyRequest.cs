@@ -9,6 +9,6 @@ namespace SANAD.Application.Features.Families;
 public sealed class DeactivateFamilyRequest
 {
     [Required(ErrorMessage = "A deactivation reason is required.")]
-    [StringLength(500, MinimumLength = 5, ErrorMessage = "Reason must be between 5 and 500 characters.")]
+    [StringLength(500, ErrorMessage = "Reason must be at most 500 characters.")]
     public required string Reason { get; set; }
 }

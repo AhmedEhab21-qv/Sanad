@@ -12,6 +12,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<FamilyMember> FamilyMembers => Set<FamilyMember>();
 
+    public DbSet<Case> Cases => Set<Case>();
+
+    public DbSet<CaseSurvey> CaseSurveys => Set<CaseSurvey>();
+
+    public DbSet<CaseStatusHistory> CaseStatusHistories => Set<CaseStatusHistory>();
+
+    public DbSet<CaseApproval> CaseApprovals => Set<CaseApproval>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

@@ -60,9 +60,8 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
             return BadRequest(result);
         }
 
-        return CreatedAtAction(
-            nameof(GetMyFamilyAsync),
-            new { },
+        return Created(
+            $"/api/families/{result.Data!.Id}",
             result);
     }
 

@@ -5,6 +5,7 @@ namespace SANAD.Application.Features.Families;
 
 public sealed class FamilyService(
     IFamilyRepository familyRepository,
+    SANAD.Application.Features.Cases.ICaseService caseService,
     IEncryptionService encryptionService) : IFamilyService
 {
     public async Task<ApiResponse<FamilyDto>> GetMyFamilyAsync(string userId, CancellationToken cancellationToken = default)
@@ -175,7 +176,6 @@ public sealed class FamilyService(
         var summaries = families
             .Select(f => new FamilySummaryDto(
                 f.Id,
-                f.PrimaryBeneficiaryUserId,
                 f.Governorate,
                 f.CreatedAt,
                 f.Members.Count,
@@ -196,6 +196,12 @@ public sealed class FamilyService(
             return ApiResponse<FamilyDto>.Fail("Manager user identifier is required.");
         }
 
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return ApiResponse<FamilyDto>.Fail("A deactivation reason is required.");
+        }
+
         // Normal query — the global filter already excludes soft-deleted rows,
         // so if this returns null it means the family either never existed or is already inactive.
         var family = await familyRepository.GetByIdAsync(familyId, includeMembers: true, cancellationToken);
@@ -207,8 +213,9 @@ public sealed class FamilyService(
         family.IsDeleted = true;
         family.DeletedAt = DateTime.UtcNow;
         family.DeletedById = managerUserId;
-        family.DeactivationReason = request.Reason.Trim();
+        family.DeactivationReason = reason;
 
+        await caseService.PauseActiveCaseForFamilyAsync(family.Id, managerUserId, reason, cancellationToken);
         familyRepository.Update(family);
         await familyRepository.SaveChangesAsync(cancellationToken);
 
@@ -242,6 +249,7 @@ public sealed class FamilyService(
         family.DeletedById = null;
         family.DeactivationReason = null;
 
+        await caseService.ResumePausedCaseForFamilyAsync(family.Id, managerUserId, cancellationToken);
         familyRepository.Update(family);
         await familyRepository.SaveChangesAsync(cancellationToken);
 
@@ -256,7 +264,6 @@ public sealed class FamilyService(
 
         return new FamilyDto(
             family.Id,
-            family.PrimaryBeneficiaryUserId,
             encryptionService.Decrypt(family.HeadFullNameEnc),
             encryptionService.Decrypt(family.AddressEnc),
             encryptionService.Decrypt(family.PhoneEnc),
@@ -272,7 +279,6 @@ public sealed class FamilyService(
             member.FamilyId,
             encryptionService.Decrypt(member.FullNameEnc),
             encryptionService.Decrypt(member.NationalIdEnc),
-            member.NationalIdHash,
             member.BirthDate,
             member.Gender,
             member.Relation,
