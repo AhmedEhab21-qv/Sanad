@@ -6,6 +6,8 @@ public sealed class FamilyMember
 
     public Guid FamilyId { get; set; }
 
+    public Family? Family { get; set; }
+
     public required string FullNameEnc { get; set; }
 
     public required string NationalIdEnc { get; set; }

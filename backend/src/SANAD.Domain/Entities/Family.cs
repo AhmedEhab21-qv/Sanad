@@ -4,6 +4,8 @@ public sealed class Family
 {
     public Guid Id { get; set; }
 
+    public required string PrimaryBeneficiaryUserId { get; set; }
+
     public required string HeadFullNameEnc { get; set; }
 
     public required string AddressEnc { get; set; }
@@ -19,6 +21,11 @@ public sealed class Family
     public DateTime? DeletedAt { get; set; }
 
     public string? DeletedById { get; set; }
+
+    /// <summary>
+    /// Optional reason recorded by the Manager when deactivating this family profile.
+    /// </summary>
+    public string? DeactivationReason { get; set; }
 
     public ICollection<FamilyMember> Members { get; set; } = new List<FamilyMember>();
 }

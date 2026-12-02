@@ -5,4 +5,7 @@ namespace SANAD.Infrastructure.Identity;
 /// <summary>
 /// Identity-backed user. Identity tables are the only database tables in the base solution.
 /// </summary>
-public sealed class ApplicationUser : IdentityUser;
+public sealed class ApplicationUser : IdentityUser
+{
+    public bool IsActive { get; set; } = true;
+}

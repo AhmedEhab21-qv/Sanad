@@ -2,7 +2,9 @@
 
 Smart Aid & Charity Management Platform — a charity management system planned for family registration and case management, identity validation, document verification, needs assessment and scoring, donations and payments, fund allocation, payout authorization and execution, notifications, reporting, and audit trails.
 
-**Status:** the base application is implemented and verified locally. The five business modules are intentionally not implemented yet.
+**Status:** the authentication foundation, the Module 1 backend family slice,
+and the Module 1 backend case workflow are implemented. Module 1's family/case
+frontend and the other four business modules remain incomplete.
 
 **Language and direction:** SANAD is an Arabic platform. All approved user-facing
 screens, labels, validation messages, empty/error/success states, navigation,
@@ -31,6 +33,20 @@ expand permissions; unresolved access remains denied until approved.
   At application startup, `IdentitySeeder` creates the eight role records and
   provisions the configured initial accounts.
 - xUnit unit and integration tests for health, login, validation, authorization, and the reference `/api/me` feature.
+- Module 1 family slice: `FAMILY` / `FAMILYMEMBER` persistence, encrypted PII
+  handling with National ID hashing, Beneficiary family endpoints, approved
+  Manager and Document Reviewer identity projections, and Manager
+  deactivation/reactivation with a required reason. The related audit events
+  are still pending Module 5 integration.
+- Module 1 case slice: `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, and append-only
+  `CASEAPPROVAL` persistence, role-scoped case APIs, and the approved
+  `Draft -> PendingReview -> Verified -> Closed` workflow with same-case
+  rejection correction/resubmission and family pause/resume.
+- Family and case endpoint integration tests cover identity projections,
+  authorization, reason validation, deactivation/reactivation, one active case,
+  ordered approvals, rejection resubmission, and role-scoped case reads. See the
+  [Developer 1 handoff](docs/team/assignments/developer-1/README.md) for the
+  detailed implementation and verification record.
 
 ### Frontend
 - React + TypeScript + Vite app with Axios, React Router, and React Testing Library/Vitest.
@@ -62,16 +78,18 @@ expand permissions; unresolved access remains denied until approved.
 ## Planned development modules
 
 The five modules below are logical ownership boundaries in one backend
-application and one shared database. They are planning allocations; their
-entities and tables are not implemented in the current foundation.
+application and one shared database. Module 1's `FAMILY`, `FAMILYMEMBER`,
+`CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, and `CASEAPPROVAL` backend slice has
+been implemented; the family/case frontend and the other four modules remain
+planned.
 
-| Module | Ownership |
-| --- | --- |
-| Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY` |
-| Document Verification & Assessment | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` |
-| Donations & Payments | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` |
-| Fund Allocation & Payouts | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` |
-| Notifications, Reporting & Audit | `NOTIFICATIONOUTBOX`, `REPORT`, `AUDITLOG` |
+| Module | Ownership | Current implementation |
+| --- | --- | --- |
+| Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL` | Family and case backend slices implemented; frontend pending |
+| Document Verification & Assessment | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` | Planned |
+| Donations & Payments | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` | Planned |
+| Fund Allocation & Payouts | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` | Planned |
+| Notifications, Reporting & Audit | `NOTIFICATIONOUTBOX`, `REPORT`, `AUDITLOG` | Planned |
 
 The ownership is verified against
 [`docs/architecture/sanad_erd.mermaid`](docs/architecture/sanad_erd.mermaid).
@@ -79,8 +97,8 @@ See the [module contracts](docs/integration/module-contracts.md) for the
 complete ERD inventory, shared references, relationship cardinalities,
 Identity decisions, integrity constraints, and remaining design questions.
 The approved ERD links each Beneficiary Identity user to exactly one family
-and represents guest donations without a Donor account or category; these
-documentation decisions are not yet implemented in the application or schema.
+and represents guest donations without a Donor account or category. The
+Beneficiary-to-family link is implemented; the guest-donation design is not.
 
 ## Module dependencies and shared data
 
@@ -103,6 +121,15 @@ soft deletion are defined in the
 The owning developer controls an entity's implementation and configuration.
 Consumers must use the agreed entity/contract and coordinate changes with its
 owner instead of duplicating or independently reshaping it.
+
+Approved identity-data reads are limited to the scopes in
+[`docs/requirements/requirements.md`](docs/requirements/requirements.md)
+Section 4: Manager may read the family identity profile under Section 4.2, and
+Document Reviewer may read the same identity fields only for National ID and
+document verification under Section 4.3. Both exclude
+`PrimaryBeneficiaryUserId` and `NationalIdHash`; Document Reviewer must also not
+receive needs, scoring/ranking, financial, allocation, payout, or unrelated case
+data. These reads require `AUDITLOG` events once Module 5 implements them.
 
 ## Standard development workflow
 
@@ -186,9 +213,17 @@ API startup to ensure all eight roles and provision the configured SuperAdmin.
 Seeding never resets an existing password. If the configured account already
 exists without roles, startup fails and requires manual verification before
 role assignment. The optional Manager seed is Development-only. Public
-registration accepts only Donor or Beneficiary; Donor sign-in stays blocked
-until email verification delivery is implemented. Expired refresh-token records
-are cleaned at startup and once daily afterward.
+registration accepts only Donor or Beneficiary. Donor email verification is
+deferred from the MVP: unconfirmed Donor accounts may sign in, but their email
+must not be treated as verified identity or recovery information. Email
+delivery remains needed for approved receipts and notifications; the provider
+is unselected. Super Admin staff-management APIs support listing, creating,
+role changes, and activation/deactivation in Development. They do not assign
+SuperAdmin or convert public accounts, and never return passwords. Inactive
+accounts cannot log in or refresh; already-issued access tokens remain valid
+until expiry. Mutations return HTTP 503 outside Development until Module 5's
+durable audit writer is integrated, and they must not be released before then.
+Expired refresh-token records are cleaned at startup and once daily afterward.
 
 Apply the Identity migration before starting the API for the first time. This
 command creates the database tables; it does not create role or user records:
@@ -240,6 +275,26 @@ screen remains a role-gated smoke-test page, not a staff-management feature.
 | `POST` | `/api/auth/refresh` | Anonymous, rate-limited | Rotates a one-time refresh token |
 | `POST` | `/api/auth/logout` | Anonymous, rate-limited | Revokes the supplied refresh token |
 | `GET` | `/api/me` | Authenticated | Reference feature: current user profile |
+| `GET` | `/api/families/me` | Beneficiary | Read own family profile |
+| `POST` | `/api/families` | Beneficiary | Register a family and members |
+| `POST` | `/api/families/me/members` | Beneficiary | Add a member to own family |
+| `GET` | `/api/families/{id}` | Owning Beneficiary, Document Reviewer, Manager | Read a family identity profile within the approved role scope |
+| `GET` | `/api/families` | Manager, Document Reviewer | Read paginated active-family summaries |
+| `PATCH` | `/api/families/{id}/deactivate` | Manager | Deactivate a family with a required reason |
+| `PATCH` | `/api/families/{id}/reactivate` | Manager | Reactivate a family |
+| `POST` | `/api/cases` | Beneficiary | Create a Draft case with a complete survey |
+| `GET` | `/api/cases/me` | Beneficiary | Read own family's cases |
+| `GET` | `/api/cases` | Manager, DocumentReviewer, FieldOfficer | Read role-scoped case queue |
+| `GET` | `/api/cases/{id}` | Owning Beneficiary, Manager, role-scoped staff | Read one case within the approved projection |
+| `POST` | `/api/cases/{id}/submit` | Beneficiary | Submit a complete Draft case |
+| `PUT` | `/api/cases/{id}/survey` | Beneficiary (Draft), FieldOfficer (PendingReview) | Edit survey before field-assessment approval |
+| `POST` | `/api/cases/{id}/approvals` | FieldOfficer, DocumentReviewer, Manager | Record ordered approval/rejection step |
+| `POST` | `/api/cases/{id}/return-to-draft` | Beneficiary | Return a Rejected case to Draft for correction |
+| `POST` | `/api/cases/{id}/withdraw` | Beneficiary | Withdraw a submitted case before payout |
+| `GET` | `/api/admin/staff` | SuperAdmin | List staff accounts |
+| `POST` | `/api/admin/staff` | SuperAdmin, Development only | Create a staff account with an approved role |
+| `PUT` | `/api/admin/staff/{userId}/role` | SuperAdmin, Development only | Change an existing staff role |
+| `PUT` | `/api/admin/staff/{userId}/activation` | SuperAdmin, Development only | Activate or deactivate a staff account |
 | `GET` | `/api/test/authenticated` | Authenticated | Confirms JWT authentication |
 | `GET` | `/api/test/manager` | Manager | Confirms Manager-role authorization |
 | `GET` | `/api/test/staff-administration` | SuperAdmin | Confirms staff-administration policy authorization |

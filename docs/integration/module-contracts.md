@@ -6,19 +6,24 @@ It does not create modules, entities, migrations, or business rules.
 
 ## Current implementation status
 
-The repository currently contains only the authentication foundation and the
-`CurrentUser` reference feature. The five business modules and their tables are
-not implemented. The ERD at
-[`../architecture/sanad_erd.mermaid`](../architecture/sanad_erd.mermaid) is now
-the source for the entity, attribute, key, relationship, and status information
-recorded below. These are design facts from the ERD, not implemented application
-facts.
+The repository currently contains the authentication foundation, the
+`CurrentUser` reference feature, and the Module 1
+`FAMILY`/`FAMILYMEMBER`/`CASE`/`CASESURVEY`/`CASESTATUSHISTORY`/`CASEAPPROVAL`
+backend slices, including Manager deactivation/reactivation and the approved
+case workflow. Module 1's family/case frontend, final-payout closure
+integration, Module 5 audit integration, and the remaining business-module
+entities and workflows are not implemented. Shared Identity staff-
+administration APIs are implemented for Development; mutations return HTTP 503
+outside Development until the Module 5 audit writer is integrated. The ERD at
+[`../architecture/sanad_erd.mermaid`](../architecture/sanad_erd.mermaid) is the
+source for the entity, attribute, key, relationship, and status information
+recorded below.
 
 ## Logical ownership
 
 | Module | Owner scope | Entities |
 | --- | --- | --- |
-| 1. Identity & Case Management | Family registration, family members, case creation, identity validation, and case lifecycle | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY` |
+| 1. Identity & Case Management | Family registration, family members, case creation, identity validation, case lifecycle, and append-only approvals | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL` |
 | 2. Document Verification & Assessment | Document management, verification, assessment, scoring, priority, and specific needs | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` |
 | 3. Donations & Payments | Donor business information, donations, payment integration, and payment confirmation | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` |
 | 4. Fund Allocation & Payouts | Fund allocation, financial records, payout authorization, review, and execution | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` |
@@ -29,6 +34,65 @@ These ownership assignments cover every business entity in the ERD. `USER`,
 existing Identity foundation, not duplicate business-module entities. These are
 ownership boundaries within the same application, not separate applications,
 services, or databases.
+
+### Shared Identity staff administration and audit handoff
+
+Staff administration is a cross-cutting Identity-foundation responsibility,
+not an additional business module.
+Only Super Admin may create staff accounts, assign or change staff roles, and
+activate or deactivate staff accounts. These operations do not grant Super
+Admin access to beneficiary, case, document, donation, allocation, or payout
+data.
+
+For the current Development-only MVP staff-administration API:
+
+- Each staff account has exactly one assigned staff role from `Manager`,
+  `DocumentReviewer`, `FieldOfficer`, `PayoutAuditor`, or `Treasurer`.
+- These APIs must not assign `SuperAdmin` or convert a public `Donor` or
+  `Beneficiary` account into a staff account. The initial Super Admin remains
+  provisioned through secure seeding.
+- Super Admin supplies the initial staff password and communicates it securely
+  outside the application. No invitation-email workflow is part of this MVP
+  scope. A forced password change is not required in this MVP. Passwords and
+  credentials must never be returned, logged, or audited.
+- Staff account activation state uses the Identity user's `IsActive` field.
+  New staff accounts are active by default. Inactive accounts cannot log in or
+  refresh tokens; previously issued access tokens remain usable until expiry
+  (at most 15 minutes).
+- Role changes are reflected in newly issued tokens; previously issued access
+  tokens remain valid until expiry.
+
+The current Development API shapes are:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/staff` | List staff accounts |
+| `POST` | `/api/admin/staff` | Create a staff account with email, initial password, and one approved role |
+| `PUT` | `/api/admin/staff/{userId}/role` | Change an existing staff account's role |
+| `PUT` | `/api/admin/staff/{userId}/activation` | Activate or deactivate an existing staff account |
+
+All routes require Super Admin authorization. Responses contain only Identity
+user ID, email, staff role, and active state; never the password. Public
+Donor/Beneficiary accounts and the Super Admin account cannot be changed by
+these routes.
+
+FR-ROLE-12 requires immutable audit records for staff account creation, role
+changes, activation, and deactivation. Module 5 owns `AUDITLOG` and its durable
+writer. Developer 5's audit integration is a prerequisite for enabling these
+mutations outside Development or releasing them.
+Coordinate these events with Developer 5 at the end of Module 5:
+
+| Action | `AUDITLOG.EntityName` | `AUDITLOG.EntityId` | `OldValue` / `NewValue` |
+| --- | --- | --- | --- |
+| `StaffAccountCreated` | `IdentityUser` | Target Identity user ID | `null` / assigned staff role |
+| `StaffRoleChanged` | `IdentityUser` | Target Identity user ID | Previous / new staff role |
+| `StaffActivated` | `IdentityUser` | Target Identity user ID | `false` / `true` |
+| `StaffDeactivated` | `IdentityUser` | Target Identity user ID | `true` / `false` |
+
+For each event, `AUDITLOG.UserId` is the authenticated Super Admin actor and
+`At` is the event time. Do not include email addresses, passwords, tokens, or
+other credentials in audit values. Durable audit emission remains unimplemented
+pending this integration.
 
 ## ERD-verified entities and attributes
 
@@ -43,12 +107,13 @@ relationship as required.
 | `ROLE` | `Id` (`string`, Identity) | — | `Name` (`string`, unique; approved roles: `SuperAdmin`, `Manager`, `PayoutAuditor`, `Treasurer`, `DocumentReviewer`, `FieldOfficer`, `Donor`, `Beneficiary`) |
 | `USERROLE` | `UserId` + `RoleId` (`string`) | `UserId` → `USER`, `RoleId` → `ROLE` | Composite PK |
 | `DONOR` | `Id` (`guid`) | `UserId` → `USER` (`string`, unique), `DeletedById` → `USER` (`string`, nullable) | `PreferredChannel`, `OptOutNonEssential`, `IsDeleted`, `DeletedAt` (nullable) |
-| `FAMILY` | `Id` (`guid`) | `PrimaryBeneficiaryUserId` → `USER` (`string`, required, unique); `DeletedById` → `USER` (`string`, nullable) | `HeadFullNameEnc`, `AddressEnc`, `PhoneEnc`, `Governorate`, `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable); exactly one primary Beneficiary account |
+| `FAMILY` | `Id` (`guid`) | `PrimaryBeneficiaryUserId` → `USER` (`string`, required, unique); `DeletedById` → `USER` (`string`, nullable) | `HeadFullNameEnc`, `AddressEnc`, `PhoneEnc`, `Governorate`, `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable), `DeactivationReason` (`string`, nullable; required by application validation on deactivation, max 500; cleared on reactivation in the current implementation); exactly one primary Beneficiary account |
 | `FAMILYMEMBER` | `Id` (`guid`) | `FamilyId` → `FAMILY`, `DeletedById` → `USER` (`string`, nullable) | `FullNameEnc`, `NationalIdEnc`, `NationalIdHash` (unique), `BirthDate`, `Gender`, `Relation`, `IsProvider`, `IsDeleted`, `DeletedAt` (nullable) |
-| `CASE` | `Id` (`guid`) | `FamilyId` → `FAMILY`, `CreatedByOfficerId` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `Status` (four ERD values), `SubmittedAt`, `VerifiedAt`, `PausedDays`, `IsDeleted`, `DeletedAt` (nullable) |
-| `CASESURVEY` | `CaseId` (`guid`) | `CaseId` → `CASE` | `MonthlyIncome`, `MonthlyRent`, `FamilySize`, `HousingType` (three ERD values), `ProviderStatus`, `ChildrenUnder6`, `ChronicIllnessCount`, `DisabilitySeverity`, `MonthlyMedicalSpend`, `SchoolAgeChildren`, `ChildrenInSchool`, `HomeCondition` |
+| `CASE` | `Id` (`guid`; anonymous Case ID) | `FamilyId` → `FAMILY`, `CreatedByUserId` → `USER` (`string`, required), `DeletedById` → `USER` (`string`, nullable) | `Status` (seven approved values: `Draft`, `PendingReview`, `Verified`, `Rejected`, `Paused`, `Withdrawn`, `Closed`), `SubmittedAt` (nullable until submission), `VerifiedAt`, `PausedDays`, `IsDeleted`, `DeletedAt` (nullable); active statuses are `Draft`, `PendingReview`, `Verified`, `Rejected`, `Paused` |
+| `CASESURVEY` | `CaseId` (`guid`) | `CaseId` → `CASE` | `MonthlyIncome`, `MonthlyRent`, `FamilySize`, `HousingType` (three ERD values), `ProviderStatus`, `ChildrenUnder6`, `ChronicIllnessCount`, `DisabilitySeverity`, `MonthlyMedicalSpend`, `SchoolAgeChildren`, `ChildrenInSchool`, `HomeCondition`; complete survey required at submission; Beneficiary edits in `Draft`, Field Officer edits in `PendingReview` before `FieldAssessment` approval |
 | `DOCUMENT` | `Id` (`guid`) | `CaseId` → `CASE`, `UploadedById` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `Type` (five ERD values), `FilePath`, `FileHash`, `UploadedAt`, `IsDeleted`, `DeletedAt` (nullable) |
-| `CASESTATUSHISTORY` | `Id` (`guid`) | `CaseId` → `CASE`, `ReviewerId` → `USER` (`string`) | `FromStatus`, `ToStatus`, `Reason`, `ChangedAt`; immutable historical record |
+| `CASESTATUSHISTORY` | `Id` (`guid`) | `CaseId` → `CASE`, `ReviewerId` → `USER` (`string`; records the transition actor) | `FromStatus`, `ToStatus`, `Reason`, `ChangedAt`; immutable historical record |
+| `CASEAPPROVAL` | `Id` (`guid`) | `CaseId` → `CASE`, `ActorId` → `USER` (`string`) | `Step` (`FieldAssessment`, `DocumentVerification`, `Eligibility`), `Decision` (`Approved`, `Rejected`), nullable `Comment`, `DecidedAt`; append-only decision history, separate from status history |
 | `SCORINGRULESET` | `Id` (`guid`) | `CreatedById` → `USER` (`string`) | `Version` (unique), `WeightFinancial`, `WeightSocial`, `WeightHealth`, `WeightEducation`, `PovertyThreshold`, `WaitLambda`, `WaitMaxDays`, `PointTablesJson`, `IsActive`, `CreatedAt`; deactivate instead of delete |
 | `SCORERESULT` | `Id` (`guid`) | `CaseId` → `CASE`, `RuleSetId` → `SCORINGRULESET` | `FinancialScore`, `SocialScore`, `HealthScore`, `EducationScore`, `BaseScore`, `WaitDays`, `WaitFactor`, `PriorityScore`, `PriorityBand`, `CalculatedAt` |
 | `SPECIFICNEED` | `Id` (`guid`) | `CaseId` → `CASE`, `ValuedById` → `USER` (`string`), `DeletedById` → `USER` (`string`, nullable) | `Description`, `Category`, `EstimatedPrice`, `FundedAmount`, `Status` (four ERD values), `CreatedAt`, `IsDeleted`, `DeletedAt` (nullable) |
@@ -79,6 +144,100 @@ family; the Beneficiary account-creation workflow must atomically create/link
 exactly one family for every Beneficiary account, since the FK alone cannot
 enforce that reverse participation constraint.
 
+### Family deactivation reason
+
+The project lead approved adding `FAMILY.DeactivationReason` to the canonical
+ERD to satisfy FR-CASE-12 and FR-ROLE-10. It is owned by Module 1, nullable for
+active families, and required by the deactivation API when a Manager deactivates
+a family. It is a reason field, not a new case status, and it does not grant any
+additional data access.
+
+The reason describes the current deactivation only and is cleared on
+reactivation. Each deactivation and reactivation must append an immutable audit
+record (the Module 5-owned `AUDITLOG` contract) containing the family ID, actor,
+event time, action, and the deactivation reason. The audit record is the
+historical source; `FAMILY.DeactivationReason` is not history. Module 5 and the
+audit integration are not implemented yet, so the current Module 1 code records
+the reason but does not yet emit the audit event.
+
+### Case status values
+
+The approved statuses are `Draft`, `PendingReview`, `Verified`, `Rejected`,
+`Paused`, `Withdrawn`, and `Closed`. The case workflow in requirements
+Section 5.2 is approved:
+
+1. A Beneficiary creates a `Draft` case with a complete survey and submits it
+   to `PendingReview`; `SubmittedAt` is set on submission.
+2. The Field Officer records the `FieldAssessment` approval while the case is
+   `PendingReview`. The Document Reviewer then records the
+   `DocumentVerification` decision through the Module 1 case-approval contract.
+   Approval moves the case to `Verified`; rejection at either step requires a
+   reason and moves it to `Rejected`.
+3. A rejected case is returned to `Draft` by its Beneficiary for correction and
+   resubmission as the same case. A case may be withdrawn before payout and may
+   not be reopened after withdrawal.
+4. The Manager records the `Eligibility` decision for a `Verified` case.
+   Allocation and payout remain Module 4 responsibilities; the case closes
+   after the final payout.
+5. Manager family deactivation pauses the family's active case and records the
+   transition. Reactivation resumes the most recent prior active status from
+   history and accumulates paused days; it must fail rather than guess if that
+   prior status is missing.
+
+`CASESTATUSHISTORY` records each status transition. `CASEAPPROVAL` separately
+records the actor, ordered step, decision, comment/reason, and decision time.
+The one-active-case-per-family rule applies to `Draft`, `PendingReview`,
+`Verified`, `Rejected`, and `Paused`; `Closed` and `Withdrawn` are not active.
+The case-level transition graph, survey timing, and core role-scoped reads are
+approved. Do not add statuses or alter the workflow without approval.
+
+Still unresolved are document-level proof states and replacement/retention,
+detailed scoring formulas, how persistence represents both a scoring
+recommendation and the Manager's final eligibility decision, allocation/payout
+API and event contracts, and reopening conditions beyond the approved
+rejected-case correction path.
+
+### Approved Manager family identity-data scope
+
+The project lead explicitly approved Manager read access to the full family
+identity profile. For one family, Manager may receive `FAMILY.Id`,
+`HeadFullName`, `Address`, `Phone`, `Governorate`, and `CreatedAt`, plus each
+`FAMILYMEMBER.Id`, `FamilyId`, `FullName`, `NationalId`, `BirthDate`, `Gender`,
+`Relation`, and `IsProvider`. The active-family list remains summarized as
+`Id`, `Governorate`, `CreatedAt`, `MemberCount`, and active state.
+
+Manager must not receive `FAMILY.PrimaryBeneficiaryUserId` or
+`FAMILYMEMBER.NationalIdHash` in API responses; these are internal identifiers.
+This approval does not grant document, raw document-file, financial, or
+other-module access. Payout Auditor and Treasurer identity-data access remains
+**UNRESOLVED — REQUIRES DECISION** and denied.
+
+Manager identity-data reads and family deactivation/reactivation actions must
+append immutable `AUDITLOG` records under FR-ROLE-15. Module 5 owns `AUDITLOG`
+and the integration is not implemented yet, so the current Module 1 API exposes
+the approved fields without emitting those audit events. That remains pending.
+
+### Approved Document Reviewer identity-verification scope
+
+The project lead approved Document Reviewer read access to the family identity
+profile needed to verify National IDs and submitted documents. For one family,
+the Document Reviewer may receive the same identity fields as Manager:
+`FAMILY.Id`, `HeadFullName`, `Address`, `Phone`, `Governorate`, and `CreatedAt`,
+plus each `FAMILYMEMBER.Id`, `FamilyId`, `FullName`, `NationalId`, `BirthDate`,
+`Gender`, `Relation`, and `IsProvider`. The active-family list remains
+summarized as `Id`, `Governorate`, `CreatedAt`, `MemberCount`, and active state.
+
+The Document Reviewer must not receive `FAMILY.PrimaryBeneficiaryUserId` or
+`FAMILYMEMBER.NationalIdHash`. The role must not receive needs assessment,
+scoring, priority/ranking, eligibility recommendations, financial records,
+allocation, payouts, or unrelated case data. Document metadata and raw document
+files are Module 2-owned and must be limited to the specific verification task.
+
+Document Reviewer identity reads must append immutable `AUDITLOG` records under
+FR-ROLE-15. Module 5 owns `AUDITLOG` and that integration is not implemented
+yet, so the current Module 1 API exposes the approved fields without emitting
+the audit event. That remains pending.
+
 ## Identity ownership
 
 ASP.NET Core Identity owns authentication users, roles, and user-role
@@ -94,9 +253,10 @@ requirements document. Do not treat role membership as permission to expose
 beneficiary or financial data.
 
 The approved ERD supports the Beneficiary-to-family and guest-donation
-workflows. Family and donation business entities, migrations, and workflows
-remain unimplemented; the authentication foundation does not create family or
-donation records.
+workflows. Module 1 implements the `FAMILY`/`FAMILYMEMBER` backend slice and
+the `CASE`/`CASESURVEY`/`CASESTATUSHISTORY`/`CASEAPPROVAL` backend workflows.
+Module 1's frontend and the other business modules remain unimplemented. The
+authentication foundation does not create donation records.
 
 | ERD concept | Existing Identity table |
 | --- | --- |
@@ -171,6 +331,16 @@ automatically require an HTTP/service call: the agreed design is one backend
 application with a shared SQL Server database. The owning module still controls
 its behavior and contract.
 
+In particular, Module 1 retains ownership of `CASE` and its lifecycle even
+though Modules 2 and 4 reference cases and Module 5 may consume case events.
+These are consumer dependencies, not shared ownership. The case transition
+graph and the three approval steps are approved in requirements Section 5.2.
+Module 2 owns `DOCUMENT` and supplies its decision through the
+`DocumentVerification` step in Module 1's `CASEAPPROVAL` contract; Module 1
+retains case status/history ownership. Module 4 owns allocation and payout and
+must coordinate the final-payout signal that closes a case. Module 5 owns
+`AUDITLOG` and may consume agreed case events.
+
 When a feature crosses a boundary:
 
 1. Identify the owner and the required reference or contract change before
@@ -194,14 +364,15 @@ parent-side count is followed by the child-side count:
   `USER` accounts with the Beneficiary role, and the unique FK prevents one
   Beneficiary account from owning multiple families.
 - `USER` → `AUDITLOG`, `NOTIFICATIONOUTBOX`, `REPORT`, `CASE`,
-  `CASESTATUSHISTORY`, `DOCUMENT`, `SCORINGRULESET`, `SPECIFICNEED`, and
-  `PAYOUTAPPROVAL`: zero-or-many; each child has exactly one referenced user.
+  `CASESTATUSHISTORY`, `CASEAPPROVAL`, `DOCUMENT`, `SCORINGRULESET`,
+  `SPECIFICNEED`, and `PAYOUTAPPROVAL`: zero-or-many; each child has exactly
+  one referenced user.
 - `FAMILY` → `FAMILYMEMBER`: one-or-many; `FAMILYMEMBER` has exactly one
   family. `FAMILY` → `CASE` is zero-or-many; each case has exactly one family.
 - `CASE` → `CASESURVEY`: exactly-one-to-exactly-one.
-- `CASE` → `DOCUMENT`, `CASESTATUSHISTORY`, `SCORERESULT`, `SPECIFICNEED`,
-  `DONATIONALLOCATION`, and `PAYOUT`: zero-or-many; each child has exactly one
-  case.
+- `CASE` → `DOCUMENT`, `CASESTATUSHISTORY`, `CASEAPPROVAL`, `SCORERESULT`,
+  `SPECIFICNEED`, `DONATIONALLOCATION`, and `PAYOUT`: zero-or-many; each child
+  has exactly one case.
 - `SCORINGRULESET` → `SCORERESULT`: zero-or-many; each result has exactly one
   rule set.
 - `DONOR` → `DONATION`: zero-or-many donations per donor; each donation has
@@ -316,7 +487,7 @@ The ERD applies ordinary soft deletion selectively using:
 
 Soft deletion fields are applied to `DONOR`, `FAMILY`, `FAMILYMEMBER`, `CASE`,
 `DOCUMENT`, `SPECIFICNEED`, and `REPORT`. They are not
-applied to financial records, `CASESURVEY`, `CASESTATUSHISTORY`,
+applied to financial records, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL`,
 `SCORINGRULESET`, `DONATIONCATEGORY`, `PAYOUTAPPROVAL`, `AUDITLOG`, or Identity
 tables. Scoring rules and donation categories use their existing `IsActive`
 fields and are deactivated rather than deleted. Identity users use `IsActive`
@@ -324,8 +495,9 @@ when historical references exist.
 
 Donations, allocations, payouts, approvals, payment transactions, and ledger
 entries must not be physically deleted through normal application operations.
-Audit logs and historical status/approval records remain immutable. Ordinary
-soft-deleted records remain available to authorized historical/audit operations.
+Audit logs and historical status/approval records, including `CASEAPPROVAL`,
+remain immutable. Ordinary soft-deleted records remain available to authorized
+historical/audit operations.
 No cascade physical deletion is introduced across business relationships.
 Soft deletion does not authorize retaining personal data indefinitely; applicable
 retention and privacy requirements still apply.
@@ -384,10 +556,11 @@ names, descriptions, comments, reports, notifications, and audit values that
 contain approved text. Language selection and English or additional-language
 support remain unresolved and must not be invented.
 
-Use the established C# naming conventions for classes and properties. Exact
-database table names, key types for future business entities, status values, and
-endpoint shapes are unresolved and require an approved contract; do not infer
-them from this planning document.
+Use the established C# naming conventions for classes and properties. The
+Module 1 case statuses, entity keys, and case endpoint contract are defined by
+the approved ERD, requirements, and implementation. Exact schemas and endpoint
+shapes for unapproved future workflows remain unresolved; do not infer them
+from this planning document.
 
 ## Standard backend workflow
 
@@ -436,12 +609,15 @@ Infrastructure. Do not create classes in every layer automatically.
 
 ## Unresolved decisions
 
-- Detailed requirements and acceptance criteria for every module are pending.
+- Detailed requirements and acceptance criteria for the remaining module
+  workflows are pending; the core Module 1 case lifecycle and role-scoped reads
+  are approved in requirements Section 5.2.
 - The ERD's conceptual `USER` fields `FullName`, `IsActive`, and `CreatedAt`
   still require a decision about whether and how to extend `ApplicationUser`;
   the existing Identity implementation must remain unchanged until approved.
-- Status values and field value lists are recorded from the ERD, but their
-  allowed transitions and business behavior remain undefined.
+- Status values and field value lists are recorded from the ERD. For workflows
+  not explicitly approved in the requirements, allowed transitions and
+  business behavior remain undefined.
 - Retention periods and privacy erasure procedures for soft-deleted records,
   documents, notifications, reports, and audit values remain undefined.
 - Notification retention and archival policy remains undefined.

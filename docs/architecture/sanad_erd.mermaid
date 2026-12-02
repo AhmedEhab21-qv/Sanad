@@ -36,6 +36,7 @@ erDiagram
         bool IsDeleted
         datetime DeletedAt "nullable"
         string DeletedById FK "nullable, USER"
+        string DeactivationReason "nullable; required on deactivation; max 500; Manager-supplied"
     }
     FAMILYMEMBER {
         guid Id PK
@@ -54,8 +55,8 @@ erDiagram
     CASE {
         guid Id PK "anonymous Case ID"
         guid FamilyId FK "required"
-        string CreatedByOfficerId FK
-        string Status "Draft, PendingReview, Verified, Rejected"
+        string CreatedByUserId FK
+        string Status "Draft, PendingReview, Verified, Rejected, Paused, Withdrawn, Closed"
         datetime SubmittedAt
         datetime VerifiedAt
         int PausedDays
@@ -98,6 +99,15 @@ erDiagram
         string ReviewerId FK
         string Reason
         datetime ChangedAt
+    }
+    CASEAPPROVAL {
+        guid Id PK
+        guid CaseId FK
+        string ActorId FK
+        string Step "FieldAssessment, DocumentVerification, Eligibility"
+        string Decision "Approved, Rejected"
+        string Comment "nullable"
+        datetime DecidedAt
     }
 
     SCORINGRULESET {
@@ -255,6 +265,17 @@ erDiagram
     %% Each Beneficiary account owns exactly one FAMILY; each FAMILY has exactly one primary Beneficiary account.
     %% The unique FK gives each USER at most one FAMILY; account creation must atomically establish a FAMILY for every Beneficiary USER.
     %% FAMILYMEMBER remains family-owned; this relationship does not change FAMILY/FAMILYMEMBER responsibilities.
+    %% FAMILY account deactivation is Manager-only (FR-CASE-12 / FR-ROLE-10). DeactivationReason is
+    %% nullable while active and required by the deactivation API when deactivating. It is cleared
+    %% on reactivation; each deactivation and reactivation event, including the deactivation reason,
+    %% must be retained in the immutable audit/history record (FR-CASE-12 / DR-24). This is not a
+    %% case status.
+    %% CASE.Status approved values: Draft, PendingReview, Verified, Rejected, Paused, Withdrawn, Closed.
+    %% Approved case flow: complete Draft -> PendingReview; FieldAssessment then DocumentVerification;
+    %% DocumentVerification approval -> Verified; Manager Eligibility approval; final payout -> Closed.
+    %% Rejection requires a reason; Beneficiary returns the same case to Draft for correction/resubmission.
+    %% CASEAPPROVAL records each ordered decision separately from CASESTATUSHISTORY.
+    %% Family deactivation pauses the active case; reactivation resumes its previous status from history.
     %% DONATION.DonorId is nullable: non-null references an authenticated DONOR; null denotes a guest donation.
     %% DONATION.CategoryId is nullable: null denotes the general fund; guests must have null CategoryId.
     %% Guest donations require GuestReceiptEmail; authenticated donations leave GuestReceiptEmail null.
@@ -283,11 +304,13 @@ erDiagram
 
     FAMILY ||--|{ FAMILYMEMBER : includes
     FAMILY ||--o{ CASE : submits
-    USER ||--o{ CASE : "creates (officer)"
+    USER ||--o{ CASE : creates
     CASE ||--|| CASESURVEY : "described by"
     CASE ||--o{ DOCUMENT : "proved by"
     CASE ||--o{ CASESTATUSHISTORY : tracks
-    USER ||--o{ CASESTATUSHISTORY : reviews
+    USER ||--o{ CASESTATUSHISTORY : "records transition actor"
+    CASE ||--o{ CASEAPPROVAL : records
+    USER ||--o{ CASEAPPROVAL : decides
     USER ||--o{ DOCUMENT : uploads
 
     SCORINGRULESET ||--o{ SCORERESULT : "used in"

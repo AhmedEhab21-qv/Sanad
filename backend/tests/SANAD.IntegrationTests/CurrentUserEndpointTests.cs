@@ -11,7 +11,7 @@ public sealed class CurrentUserEndpointTests(SanadWebApplicationFactory factory)
     [Fact]
     public async Task Me_WithValidToken_ReturnsCurrentUser()
     {
-        var (email, password) = await CreateUserAsync(AppRoles.FieldOfficer, AppRoles.Manager);
+        var (email, password) = await CreateUserAsync(AppRoles.FieldOfficer);
         var token = await LoginAsync(email, password);
 
         var response = await Client.SendAsync(GetWithToken("/api/me", token));
@@ -23,7 +23,7 @@ public sealed class CurrentUserEndpointTests(SanadWebApplicationFactory factory)
         Assert.Equal(email, body.Data.Email);
         Assert.False(string.IsNullOrWhiteSpace(body.Data.Id));
         Assert.Contains(AppRoles.FieldOfficer, body.Data.Roles);
-        Assert.Contains(AppRoles.Manager, body.Data.Roles);
+        Assert.Single(body.Data.Roles);
     }
 
     [Fact]

@@ -155,102 +155,16 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("SANAD.Domain.Models.Donation", b =>
+            modelBuilder.Entity("SANAD.Domain.Entities.Case", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<decimal>("Amount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<Guid>("CategoryId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTime?>("ConfirmedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Currency")
+                    b.Property<string>("CreatedByUserId")
                         .IsRequired()
-                        .HasMaxLength(10)
-                        .HasColumnType("nvarchar(10)");
-
-                    b.Property<Guid>("DonorId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<decimal>("FeeAmount")
-                        .HasPrecision(18, 2)
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("DonorId");
-
-                    b.ToTable("Donations", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_Donations_Amount", "[Amount] > 0");
-
-                            t.HasCheckConstraint("CK_Donations_ConfirmedAt", "([Status] IN ('Pending', 'Failed') AND [ConfirmedAt] IS NULL) OR ([Status] IN ('Succeeded', 'Refunded') AND [ConfirmedAt] IS NOT NULL)");
-
-                            t.HasCheckConstraint("CK_Donations_FeeAmount", "[FeeAmount] >= 0");
-                        });
-                });
-
-            modelBuilder.Entity("SANAD.Domain.Models.DonationCategory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.ToTable("DonationCategories", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = new Guid("a1b2c3d4-0001-4000-8000-000000000001"),
-                            IsActive = true,
-                            Name = "General"
-                        },
-                        new
-                        {
-                            Id = new Guid("a1b2c3d4-0002-4000-8000-000000000002"),
-                            IsActive = true,
-                            Name = "Education"
-                        },
-                        new
-                        {
-                            Id = new Guid("a1b2c3d4-0003-4000-8000-000000000003"),
-                            IsActive = true,
-                            Name = "Health"
-                        });
-                });
-
-            modelBuilder.Entity("SANAD.Domain.Models.Donor", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uniqueidentifier");
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("datetime2");
@@ -259,18 +173,239 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<Guid>("FamilyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsDeleted")
-                        .HasColumnType("bit");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
-                    b.Property<bool>("OptOutNonEssential")
-                        .HasColumnType("bit");
+                    b.Property<int>("PausedDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
-                    b.Property<string>("PreferredChannel")
+                    b.Property<string>("Status")
                         .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("nvarchar(16)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
-                    b.Property<string>("UserId")
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("VerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DeletedById");
+
+                    b.HasIndex("FamilyId");
+
+                    b.ToTable("Cases", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Cases_SoftDelete", "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Cases_Status", "[Status] IN ('Draft', 'PendingReview', 'Verified', 'Rejected', 'Paused', 'Withdrawn', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseApproval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Step")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("CaseId");
+
+                    b.ToTable("CaseApprovals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CaseApprovals_Decision", "[Decision] IN ('Approved', 'Rejected')");
+
+                            t.HasCheckConstraint("CK_CaseApprovals_Step", "[Step] IN ('FieldAssessment', 'DocumentVerification', 'Eligibility')");
+                        });
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FromStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("ReviewerId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId");
+
+                    b.HasIndex("ReviewerId");
+
+                    b.ToTable("CaseStatusHistories", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CaseStatusHistories_FromStatus", "[FromStatus] IN ('Draft', 'PendingReview', 'Verified', 'Rejected', 'Paused', 'Withdrawn', 'Closed')");
+
+                            t.HasCheckConstraint("CK_CaseStatusHistories_ToStatus", "[ToStatus] IN ('Draft', 'PendingReview', 'Verified', 'Rejected', 'Paused', 'Withdrawn', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseSurvey", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ChildrenInSchool")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChildrenUnder6")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChronicIllnessCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DisabilitySeverity")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("FamilySize")
+                        .HasColumnType("int");
+
+                    b.Property<string>("HomeCondition")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("HousingType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("MonthlyIncome")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("MonthlyMedicalSpend")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("MonthlyRent")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ProviderStatus")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SchoolAgeChildren")
+                        .HasColumnType("int");
+
+                    b.HasKey("CaseId");
+
+                    b.ToTable("CaseSurveys", (string)null);
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.Family", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AddressEnc")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeactivationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Governorate")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("HeadFullNameEnc")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("PhoneEnc")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("PrimaryBeneficiaryUserId")
                         .IsRequired()
                         .HasMaxLength(450)
                         .HasColumnType("nvarchar(450)");
@@ -279,53 +414,80 @@ namespace SANAD.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DeletedById");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex("PrimaryBeneficiaryUserId")
                         .IsUnique();
 
-                    b.ToTable("Donors", null, t =>
+                    b.ToTable("Families", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Donors_SoftDelete", "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
+                            t.HasCheckConstraint("CK_Families_SoftDelete", "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
                         });
                 });
 
-            modelBuilder.Entity("SANAD.Domain.Models.PaymentTransaction", b =>
+            modelBuilder.Entity("SANAD.Domain.Entities.FamilyMember", b =>
                 {
                     b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("DonationId")
+                    b.Property<DateOnly>("BirthDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DeletedById")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("FamilyId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Gateway")
+                    b.Property<string>("FullNameEnc")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
-                    b.Property<string>("GatewayRef")
+                    b.Property<string>("Gender")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
-                    b.Property<string>("PayloadHash")
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsProvider")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NationalIdEnc")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("NationalIdHash")
+                        .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<string>("Status")
+                    b.Property<string>("Relation")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<DateTime?>("WebhookReceivedAt")
-                        .HasColumnType("datetime2");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("DonationId");
+                    b.HasIndex("DeletedById");
 
-                    b.HasIndex("GatewayRef")
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("NationalIdHash")
                         .IsUnique();
 
-                    b.ToTable("PaymentTransactions", (string)null);
+                    b.ToTable("FamilyMembers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FamilyMembers_SoftDelete", "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SANAD.Infrastructure.Identity.ApplicationUser", b =>
@@ -346,6 +508,11 @@ namespace SANAD.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("bit");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
@@ -444,22 +611,74 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SANAD.Domain.Models.Donation", b =>
+            modelBuilder.Entity("SANAD.Domain.Entities.Case", b =>
                 {
-                    b.HasOne("SANAD.Domain.Models.DonationCategory", null)
+                    b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
-                        .HasForeignKey("CategoryId")
+                        .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("SANAD.Domain.Models.Donor", null)
+                    b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
-                        .HasForeignKey("DonorId")
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SANAD.Domain.Entities.Family", "Family")
+                        .WithMany()
+                        .HasForeignKey("FamilyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Family");
                 });
 
-            modelBuilder.Entity("SANAD.Domain.Models.Donor", b =>
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseApproval", b =>
+                {
+                    b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SANAD.Domain.Entities.Case", "Case")
+                        .WithMany("Approvals")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseStatusHistory", b =>
+                {
+                    b.HasOne("SANAD.Domain.Entities.Case", "Case")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.CaseSurvey", b =>
+                {
+                    b.HasOne("SANAD.Domain.Entities.Case", "Case")
+                        .WithOne("Survey")
+                        .HasForeignKey("SANAD.Domain.Entities.CaseSurvey", "CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Case");
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.Family", b =>
                 {
                     b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
@@ -468,18 +687,39 @@ namespace SANAD.Infrastructure.Persistence.Migrations
 
                     b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
                         .WithOne()
-                        .HasForeignKey("SANAD.Domain.Models.Donor", "UserId")
+                        .HasForeignKey("SANAD.Domain.Entities.Family", "PrimaryBeneficiaryUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SANAD.Domain.Models.PaymentTransaction", b =>
+            modelBuilder.Entity("SANAD.Domain.Entities.FamilyMember", b =>
                 {
-                    b.HasOne("SANAD.Domain.Models.Donation", null)
+                    b.HasOne("SANAD.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
-                        .HasForeignKey("DonationId")
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SANAD.Domain.Entities.Family", "Family")
+                        .WithMany("Members")
+                        .HasForeignKey("FamilyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Family");
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.Case", b =>
+                {
+                    b.Navigation("Approvals");
+
+                    b.Navigation("StatusHistory");
+
+                    b.Navigation("Survey");
+                });
+
+            modelBuilder.Entity("SANAD.Domain.Entities.Family", b =>
+                {
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }
