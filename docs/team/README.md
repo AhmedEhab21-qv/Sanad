@@ -17,13 +17,13 @@ approved.
 
 | Developer | Module | Owned entities | Assignment |
 | --- | --- | --- | --- |
-| Developer 1 | Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY` | [Developer 1 assignment](assignments/developer-1-identity-case.md) |
+| Developer 1 | Identity & Case Management | `FAMILY`, `FAMILYMEMBER`, `CASE`, `CASESURVEY`, `CASESTATUSHISTORY`, `CASEAPPROVAL` | [Developer 1 assignment](assignments/developer-1-identity-case.md) |
 | Developer 2 | Document Verification & Assessment | `DOCUMENT`, `SCORINGRULESET`, `SCORERESULT`, `SPECIFICNEED` | [Developer 2 assignment](assignments/developer-2-documents-assessment.md) |
 | Developer 3 | Donations & Payments | `DONOR`, `DONATIONCATEGORY`, `DONATION`, `PAYMENTTRANSACTION` | [Developer 3 assignment](assignments/developer-3-donations-payments.md) |
 | Developer 4 | Fund Allocation & Payouts | `DONATIONALLOCATION`, `LEDGERENTRY`, `PAYOUT`, `PAYOUTAPPROVAL` | [Developer 4 assignment](assignments/developer-4-allocation-payouts.md) |
 | Developer 5 | Notifications, Reporting & Audit | `NOTIFICATIONOUTBOX`, `REPORT`, `AUDITLOG` | [Developer 5 assignment](assignments/developer-5-notifications-reporting-audit.md) |
 
-These assignments account for all 20 business entities in the approved ERD.
+These assignments account for all 21 business entities in the approved ERD.
 `USER`, `ROLE`, and `USERROLE` are existing ASP.NET Core Identity
 infrastructure. They are not assigned as duplicate business entities to any
 developer. Identity uses string IDs and business entities use GUID IDs; every
@@ -41,8 +41,8 @@ frontend mockup works;
 the user-facing workflow must work end to end through the agreed contracts.
 
 - **Developer 1:** family registration, family members, case creation and
-  lifecycle, surveys, immutable case status history, and their user-facing
-  workflows.
+  lifecycle, surveys, immutable case status history, append-only approval
+  decisions, and their user-facing workflows.
 - **Developer 2:** case documents, scoring rule versions and results, priority
   assessment, specific needs, and their user-facing workflows.
 - **Developer 3:** donor business records, donation categories, donations,
@@ -78,7 +78,7 @@ shared frontend files. Cross-module workflows must be coordinated and tested.
 
 | Consumer | Depends on | Coordination |
 | --- | --- | --- |
-| Module 2 | Module 1 `CASE` | Documents, scores, and needs identify the owned case. |
+| Module 2 | Module 1 `CASE` / `CASEAPPROVAL` contract | Documents, scores, and needs identify the owned case; DocumentVerification decisions use the Module 1 approval contract. |
 | Module 4 | Module 1 `CASE` | Allocations and payouts target a case. |
 | Module 4 | Module 2 `SPECIFICNEED` | An allocation may optionally target a need; if present, the need must belong to the same case. |
 | Module 4 | Module 3 `DONATION` | An allocation records the source donation. |

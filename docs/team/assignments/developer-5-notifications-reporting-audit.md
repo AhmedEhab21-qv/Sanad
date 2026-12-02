@@ -10,8 +10,10 @@ or retention requirements.
 Role boundary: notifications, reports, audit views, and exports must preserve
 the same approved least-privilege scope as their source workflow. Do not infer
 identity or financial data access from audit/report ownership. Keep access for
-Manager, Payout Auditor, or Treasurer explicitly unresolved and denied unless
-approved in Sections 4–5 of the requirements.
+Payout Auditor and Treasurer explicitly unresolved and denied unless approved
+in Sections 4–5 of the requirements. Manager family identity access is limited
+to the approved scope in requirements Section 4.2 and does not extend to audit,
+report, or export data.
 
 ## 2. Entity ownership and ERD relationships
 

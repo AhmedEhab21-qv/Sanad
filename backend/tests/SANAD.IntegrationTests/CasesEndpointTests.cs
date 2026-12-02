@@ -1,0 +1,457 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using SANAD.Application.Common;
+using SANAD.Application.Features.Cases;
+using SANAD.Domain.Constants;
+using SANAD.Infrastructure.Identity;
+
+namespace SANAD.IntegrationTests;
+
+public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
+    : IntegrationTestBase(factory)
+{
+    [Fact]
+    public async Task Beneficiary_CreateSubmitAndGetOwnCase_Succeeds()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var token = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+
+        var created = await CreateCaseAsync(token);
+        Assert.Equal(CaseStatus.Draft, created.Status);
+        Assert.NotNull(created.Survey);
+
+        var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", token);
+        var submitBody = await ReadApiAsync<CaseDto>(submitResponse);
+        Assert.True(submitResponse.StatusCode == HttpStatusCode.OK, await submitResponse.Content.ReadAsStringAsync());
+        Assert.Equal(CaseStatus.PendingReview, submitBody.Data!.Status);
+
+        var myCasesResponse = await Client.SendAsync(GetWithToken("/api/cases/me", token));
+        var myCases = await ReadApiAsync<IReadOnlyList<CaseDto>>(myCasesResponse);
+        Assert.Equal(HttpStatusCode.OK, myCasesResponse.StatusCode);
+        Assert.Single(myCases.Data!);
+        Assert.Equal(created.Id, myCases.Data![0].Id);
+    }
+
+    [Fact]
+    public async Task SecondActiveCase_IsRejected()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var token = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+
+        await CreateCaseAsync(token);
+
+        var response = await PostJsonAsync("/api/cases", token, BuildCreateCaseRequest());
+        var body = await ReadApiAsync<CaseDto>(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(body.Succeeded);
+        Assert.Contains("active case", body.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ApprovalChain_FieldOfficerDocumentReviewerManager_WorksInOrder()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var docToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        var managerToken = await CreateRoleTokenAsync(AppRoles.Manager);
+
+        var fieldResult = await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
+        Assert.Equal(CaseStatus.PendingReview, fieldResult.Status);
+
+        var docResult = await ApproveAsync(created.Id, docToken, CaseApprovalStep.DocumentVerification);
+        Assert.Equal(CaseStatus.Verified, docResult.Status);
+
+        var eligibilityResult = await ApproveAsync(created.Id, managerToken, CaseApprovalStep.Eligibility);
+        Assert.Equal(CaseStatus.Verified, eligibilityResult.Status);
+        Assert.Contains(eligibilityResult.Approvals!, a => a.Step == CaseApprovalStep.Eligibility && a.Decision == CaseApprovalDecision.Approved);
+    }
+
+    [Fact]
+    public async Task DocumentReviewer_CannotApproveBeforeFieldAssessment()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var docToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        var response = await PostJsonAsync($"/api/cases/{created.Id}/approvals", docToken, new
+        {
+            step = CaseApprovalStep.DocumentVerification,
+            decision = CaseApprovalDecision.Approved,
+            comment = "ok"
+        });
+        var body = await ReadApiAsync<CaseDto>(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Field assessment", body.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RejectedCase_CanReturnToDraftAndResubmit()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var rejectResponse = await PostJsonAsync($"/api/cases/{created.Id}/approvals", fieldToken, new
+        {
+            step = CaseApprovalStep.FieldAssessment,
+            decision = CaseApprovalDecision.Rejected,
+            comment = "Missing info"
+        });
+        var rejected = await ReadApiAsync<CaseDto>(rejectResponse);
+        Assert.Equal(CaseStatus.Rejected, rejected.Data!.Status);
+
+        var returnResponse = await PostAsync($"/api/cases/{created.Id}/return-to-draft", beneficiaryToken);
+        var draft = await ReadApiAsync<CaseDto>(returnResponse);
+        Assert.Equal(CaseStatus.Draft, draft.Data!.Status);
+
+        var resubmitResponse = await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+        var resubmitted = await ReadApiAsync<CaseDto>(resubmitResponse);
+        Assert.Equal(CaseStatus.PendingReview, resubmitted.Data!.Status);
+    }
+
+    [Fact]
+    public async Task FieldOfficer_CannotReadIdentityFields()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var response = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", fieldToken));
+        var json = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"familyId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"createdByUserId\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"statusHistory\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"survey\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"headFullName\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\"nationalId\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task DocumentReviewer_CannotReadSurvey()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var docToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+        var response = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", docToken));
+        var json = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("\"survey\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"approvals\"", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task WithdrawnCase_CannotBeReopened()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var withdrawResponse = await PostJsonAsync($"/api/cases/{created.Id}/withdraw", beneficiaryToken, new { comment = "No longer needed" });
+        var withdrawn = await ReadApiAsync<CaseDto>(withdrawResponse);
+        Assert.Equal(CaseStatus.Withdrawn, withdrawn.Data!.Status);
+
+        var returnResponse = await PostAsync($"/api/cases/{created.Id}/return-to-draft", beneficiaryToken);
+        Assert.Equal(HttpStatusCode.BadRequest, returnResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task FamilyDeactivationAndReactivation_PausesAndResumesActiveCase()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, familyId) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        var submitResponse = await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+        var submitted = await ReadApiAsync<CaseDto>(submitResponse);
+        Assert.True(submitResponse.StatusCode == HttpStatusCode.OK, await submitResponse.Content.ReadAsStringAsync());
+
+        var managerToken = await CreateRoleTokenAsync(AppRoles.Manager);
+        var deactivateResponse = await PatchJsonAsync(
+            $"/api/families/{familyId}/deactivate",
+            managerToken,
+            new { reason = "Temporary account review" });
+        Assert.True(deactivateResponse.StatusCode == HttpStatusCode.OK, await deactivateResponse.Content.ReadAsStringAsync());
+
+        var pausedResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", managerToken));
+        var paused = await ReadApiAsync<CaseDto>(pausedResponse);
+        Assert.Equal(HttpStatusCode.OK, pausedResponse.StatusCode);
+        Assert.Equal(CaseStatus.Paused, paused.Data!.Status);
+
+        var reactivateResponse = await PatchJsonAsync($"/api/families/{familyId}/reactivate", managerToken, new { });
+        Assert.True(reactivateResponse.StatusCode == HttpStatusCode.OK, await reactivateResponse.Content.ReadAsStringAsync());
+
+        var resumedResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", beneficiaryToken));
+        var resumed = await ReadApiAsync<CaseDto>(resumedResponse);
+        Assert.Equal(HttpStatusCode.OK, resumedResponse.StatusCode);
+        Assert.Equal(CaseStatus.PendingReview, resumed.Data!.Status);
+        Assert.Equal(submitted.Data!.SubmittedAt, resumed.Data.SubmittedAt);
+        Assert.Contains(resumed.Data.StatusHistory!, history => history.ToStatus == CaseStatus.Paused);
+        Assert.Contains(resumed.Data.StatusHistory!, history => history.FromStatus == CaseStatus.Paused);
+    }
+
+    [Fact]
+    public async Task FieldOfficer_CannotEditSurveyAfterFieldAssessmentApproval()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var updateBeforeApproval = await PutJsonAsync(
+            $"/api/cases/{created.Id}/survey",
+            fieldToken,
+            new { survey = BuildSurveyPayload() });
+        Assert.True(updateBeforeApproval.StatusCode == HttpStatusCode.OK, await updateBeforeApproval.Content.ReadAsStringAsync());
+
+        await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
+
+        var updateAfterApproval = await PutJsonAsync(
+            $"/api/cases/{created.Id}/survey",
+            fieldToken,
+            new { survey = BuildSurveyPayload() });
+        var body = await ReadApiAsync<CaseDto>(updateAfterApproval);
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateAfterApproval.StatusCode);
+        Assert.Contains("locked", body.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SameUser_CannotDecideMultipleApprovalStepsForOneSubmission()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var (dualRoleEmail, dualRolePassword) = await CreateUserAsync(AppRoles.FieldOfficer, AppRoles.DocumentReviewer);
+        var dualRoleToken = await LoginAsync(dualRoleEmail, dualRolePassword);
+
+        await ApproveAsync(created.Id, dualRoleToken, CaseApprovalStep.FieldAssessment);
+
+        var response = await PostJsonAsync($"/api/cases/{created.Id}/approvals", dualRoleToken, new
+        {
+            step = CaseApprovalStep.DocumentVerification,
+            decision = CaseApprovalDecision.Approved,
+            comment = "second step"
+        });
+        var body = await ReadApiAsync<CaseDto>(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("may not decide multiple approval steps", body.Message!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task RejectionWithoutReason_IsRejectedByTheApi()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var response = await PostJsonAsync($"/api/cases/{created.Id}/approvals", fieldToken, new
+        {
+            step = CaseApprovalStep.FieldAssessment,
+            decision = CaseApprovalDecision.Rejected,
+            comment = "   "
+        });
+        var body = await ReadApiAsync<CaseDto>(response);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("rejection reason", body.Message!, StringComparison.OrdinalIgnoreCase);
+
+        var caseResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", beneficiaryToken));
+        var unchanged = await ReadApiAsync<CaseDto>(caseResponse);
+        Assert.Equal(CaseStatus.PendingReview, unchanged.Data!.Status);
+    }
+
+    [Fact]
+    public async Task FinalPayoutHook_ClosesEligibilityApprovedCase()
+    {
+        var (beneficiaryEmail, beneficiaryPassword, _) = await CreateBeneficiaryWithFamilyAsync();
+        var beneficiaryToken = await LoginAsync(beneficiaryEmail, beneficiaryPassword);
+        var created = await CreateCaseAsync(beneficiaryToken);
+        await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
+
+        var fieldToken = await CreateRoleTokenAsync(AppRoles.FieldOfficer);
+        var (managerEmail, managerPassword) = await CreateUserAsync(AppRoles.Manager);
+        var managerId = await GetUserIdAsync(managerEmail);
+        var managerToken = await LoginAsync(managerEmail, managerPassword);
+        var docToken = await CreateRoleTokenAsync(AppRoles.DocumentReviewer);
+
+        await ApproveAsync(created.Id, fieldToken, CaseApprovalStep.FieldAssessment);
+        await ApproveAsync(created.Id, docToken, CaseApprovalStep.DocumentVerification);
+        await ApproveAsync(created.Id, managerToken, CaseApprovalStep.Eligibility);
+
+        using var scope = Factory.Services.CreateScope();
+        var caseService = scope.ServiceProvider.GetRequiredService<ICaseService>();
+        var closeResult = await caseService.CloseAfterFinalPayoutAsync(created.Id, managerId);
+
+        Assert.True(closeResult.Succeeded, closeResult.Message);
+        Assert.Equal(CaseStatus.Closed, closeResult.Data!.Status);
+
+        var caseResponse = await Client.SendAsync(GetWithToken($"/api/cases/{created.Id}", beneficiaryToken));
+        var closed = await ReadApiAsync<CaseDto>(caseResponse);
+        Assert.Equal(CaseStatus.Closed, closed.Data!.Status);
+    }
+
+    private async Task<CaseDto> CreateCaseAsync(string beneficiaryToken)
+    {
+        var response = await PostJsonAsync("/api/cases", beneficiaryToken, BuildCreateCaseRequest());
+        var body = await ReadApiAsync<CaseDto>(response);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.True(body.Succeeded);
+        return body.Data!;
+    }
+
+    private async Task<CaseDto> ApproveAsync(Guid caseId, string token, string step)
+    {
+        var response = await PostJsonAsync($"/api/cases/{caseId}/approvals", token, new
+        {
+            step,
+            decision = CaseApprovalDecision.Approved,
+            comment = "approved"
+        });
+        var body = await ReadApiAsync<CaseDto>(response);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        return body.Data!;
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string url, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await Client.SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> PostJsonAsync<T>(string url, string token, T payload)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await Client.SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> PutJsonAsync<T>(string url, string token, T payload)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Put, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await Client.SendAsync(request);
+    }
+
+    private async Task<HttpResponseMessage> PatchJsonAsync<T>(string url, string token, T payload)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Patch, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await Client.SendAsync(request);
+    }
+
+    private async Task<string> GetUserIdAsync(string email)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        return user!.Id;
+    }
+
+    private async Task<string> CreateRoleTokenAsync(string role)
+    {
+        var (email, password) = await CreateUserAsync(role);
+        return await LoginAsync(email, password);
+    }
+
+    private async Task<(string Email, string Password, Guid FamilyId)> CreateBeneficiaryWithFamilyAsync()
+    {
+        var (email, password) = await CreateUserAsync(AppRoles.Beneficiary);
+        var token = await LoginAsync(email, password);
+        var nationalId = NewNationalId();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/families")
+        {
+            Content = JsonContent.Create(new
+            {
+                headFullName = "أحمد علي",
+                address = "١٢ شارع النيل، القاهرة",
+                phone = "+201234567890",
+                governorate = "القاهرة",
+                members = new[]
+                {
+                    new
+                    {
+                        fullName = "أحمد علي",
+                        nationalId,
+                        birthDate = "1990-01-01",
+                        gender = "Male",
+                        relation = "Head",
+                        isProvider = true
+                    }
+                }
+            })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+        var body = await ReadApiAsync<SANAD.Application.Features.Families.FamilyDto>(response);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (email, password, body.Data!.Id);
+    }
+
+    private static object BuildCreateCaseRequest() => new
+    {
+        survey = BuildSurveyPayload()
+    };
+
+    private static object BuildSurveyPayload() => new
+    {
+        monthlyIncome = 2000m,
+        monthlyRent = 500m,
+        familySize = 4,
+        housingType = "Rented",
+        providerStatus = "Unemployed",
+        childrenUnder6 = 1,
+        chronicIllnessCount = 0,
+        disabilitySeverity = "None",
+        monthlyMedicalSpend = 100m,
+        schoolAgeChildren = 2,
+        childrenInSchool = 2,
+        homeCondition = "Fair"
+    };
+
+    private static string NewNationalId()
+    {
+        var digits = Guid.NewGuid().ToString("N");
+        var suffix = string.Concat(digits.Take(13).Select(character => (char)('0' + (character % 10))));
+        return $"2{suffix}";
+    }
+}

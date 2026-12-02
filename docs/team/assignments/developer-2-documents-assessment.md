@@ -3,16 +3,21 @@
 ## 1. Purpose and responsibilities
 
 Own document management and verification, needs assessment, scoring, priority
-calculation, and specific-need records. Detailed scoring formulas, verification
-rules, and acceptance criteria remain pending.
+calculation, and specific-need records. The case-level DocumentVerification
+approval step is defined in requirements Section 5.2 and is recorded through
+Module 1's `CASEAPPROVAL` contract. Document-level proof states, replacement
+and retention rules, and detailed scoring formulas remain pending.
 
 Role boundary: Document Reviewer / Validator verifies National IDs and
 documents, handles corrections, and records partial-assistance suitability or
-why full assistance is required. This role does not make final eligibility
-decisions or authorize allocation/payout. Field Officers assess needs using
-only non-identifying information. Manager makes the final eligibility
-decision; no role silently changes calculated priority. Follow Sections 4–5
-of the requirements and do not infer data access.
+why full assistance is required. This role may read the family identity profile
+required for verification under requirements Section 4.3, but must not receive
+needs assessment, scoring/ranking/priority, eligibility recommendations,
+financial, allocation, payout, or unrelated case data. This role does not make
+final eligibility decisions or authorize allocation/payout. Field Officers
+assess needs using only non-identifying information. Manager makes the final
+eligibility decision; no role silently changes calculated priority. Follow
+Sections 4–5 of the requirements and do not infer data access.
 
 ## 2. Entity ownership and ERD relationships
 
@@ -24,6 +29,10 @@ Own exactly:
 - `SPECIFICNEED`
 
 `DOCUMENT` references Module 1 `CASE` and the Identity user who uploads it.
+Module 1 owns case status and `CASEAPPROVAL`; Module 2 owns document records and
+coordinates the DocumentReviewer decision through the approved
+`DocumentVerification` step. A case-level approval does not make Module 2 the
+owner of `CASE` or its status history.
 `SCORERESULT` references `CASE` and `SCORINGRULESET`. `SPECIFICNEED`
 references `CASE` and the Identity user who values it. Module 4 may reference
 `SPECIFICNEED` from `DONATIONALLOCATION.NeedId`; the need must belong to the
@@ -32,11 +41,12 @@ selective soft deletion.
 
 ## 3. Complete user-facing workflows
 
-The approved requirements establish document management and verification, needs
-assessment, scoring, priority, and specific needs. The ERD establishes scoring
-rule versions/results and need statuses, but not the scoring algorithm,
-verification policy, authorization matrix, or state transitions. Do not invent
-these rules.
+The approved requirements establish document management and verification,
+needs assessment, scoring, priority, and specific needs. Case-level
+DocumentVerification approval and its effect on case status are defined; the
+ERD establishes scoring rule versions/results and need statuses, but the
+detailed scoring algorithm, document-proof lifecycle, replacement/retention,
+and unresolved authorization details must not be invented.
 
 Deliver complete vertical workflows from the approved requirements: backend
 validation, authorization, persistence, and APIs must work with the relevant
@@ -64,7 +74,8 @@ Frontend checks are UX only; backend authorization is authoritative.
 
 ## 6. Shared frontend integration and dependencies
 
-Module 2 depends on Module 1 `CASE`. Coordinate case identifiers and lifecycle
+Module 2 depends on Module 1 `CASE` and the `CASEAPPROVAL` contract for the
+DocumentVerification decision. Coordinate case identifiers and lifecycle
 assumptions with Developer 1. Coordinate `SPECIFICNEED` identifiers, case
 ownership validation, and status contracts with Developer 4. Use string Identity
 foreign keys and GUID business keys; do not duplicate Identity or `CASE`.
