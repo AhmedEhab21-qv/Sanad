@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 using SANAD.Infrastructure.Identity;
 
@@ -15,6 +16,20 @@ public sealed class SpecificNeedConfiguration : IEntityTypeConfiguration<Specifi
             table.HasCheckConstraint(
                 "CK_SpecificNeeds_SoftDelete",
                 "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
+
+            table.HasCheckConstraint(
+                "CK_SpecificNeeds_Status",
+                $"[Status] IN ({SqlList(NeedStatus.All)})");
+
+            // No overfunding: funded amount stays between 0 and the estimated price (requirements FR-NEED-5).
+            table.HasCheckConstraint(
+                "CK_SpecificNeeds_Funding",
+                "[EstimatedPrice] >= 0 AND [FundedAmount] >= 0 AND [FundedAmount] <= [EstimatedPrice]");
+
+            // A recorded partial-assistance decision always carries a reason (requirements FR-DOC-10).
+            table.HasCheckConstraint(
+                "CK_SpecificNeeds_PartialAssistance",
+                "[PartialAssistanceSuitable] IS NULL OR ([PartialAssistanceReason] IS NOT NULL AND LEN([PartialAssistanceReason]) > 0)");
         });
 
         builder.HasKey(need => need.Id);
@@ -35,11 +50,18 @@ public sealed class SpecificNeedConfiguration : IEntityTypeConfiguration<Specifi
         builder.Property(need => need.EstimatedPrice).HasPrecision(18, 2);
         builder.Property(need => need.FundedAmount).HasPrecision(18, 2);
 
-        // Open, Funded, Purchased, Closed. Transition rules are still UNRESOLVED,
-        // so no check constraint or constants are added yet.
+        // Open becomes Funded automatically when fully funded. Purchased and Closed have no transitions yet.
         builder.Property(need => need.Status)
             .IsRequired()
             .HasMaxLength(50);
+
+        builder.Property(need => need.PartialAssistanceSuitable)
+            .IsRequired(false);
+
+        // The maximum length is our own choice; the ERD does not define it.
+        builder.Property(need => need.PartialAssistanceReason)
+            .IsRequired(false)
+            .HasMaxLength(1000);
 
         builder.Property(need => need.CreatedAt).IsRequired();
 
@@ -78,4 +100,7 @@ public sealed class SpecificNeedConfiguration : IEntityTypeConfiguration<Specifi
 
         builder.HasQueryFilter(need => !need.IsDeleted);
     }
+
+    private static string SqlList(IEnumerable<string> values) =>
+        string.Join(", ", values.Select(value => $"'{value}'"));
 }

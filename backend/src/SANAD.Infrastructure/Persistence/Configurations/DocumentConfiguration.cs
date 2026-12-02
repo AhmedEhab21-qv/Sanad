@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 using SANAD.Infrastructure.Identity;
 
@@ -15,6 +16,19 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             table.HasCheckConstraint(
                 "CK_Documents_SoftDelete",
                 "([IsDeleted] = 1 AND [DeletedAt] IS NOT NULL) OR ([IsDeleted] = 0 AND [DeletedAt] IS NULL)");
+
+            table.HasCheckConstraint(
+                "CK_Documents_Type",
+                $"[Type] IN ({SqlList(DocumentType.All)})");
+
+            table.HasCheckConstraint(
+                "CK_Documents_Status",
+                $"[Status] IN ({SqlList(DocumentStatus.All)})");
+
+            // A rejected document must carry a reason (requirements FR-DOC-3).
+            table.HasCheckConstraint(
+                "CK_Documents_RejectionReason",
+                "[Status] <> 'Rejected' OR ([RejectionReason] IS NOT NULL AND LEN([RejectionReason]) > 0)");
         });
 
         builder.HasKey(document => document.Id);
@@ -37,6 +51,22 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
 
         builder.Property(document => document.UploadedAt)
             .IsRequired();
+
+        builder.Property(document => document.Status)
+            .IsRequired()
+            .HasMaxLength(50);
+
+        builder.Property(document => document.ReviewedById)
+            .IsRequired(false)
+            .HasMaxLength(450);
+
+        builder.Property(document => document.ReviewedAt)
+            .IsRequired(false);
+
+        // The maximum length is our own choice; the ERD does not define it.
+        builder.Property(document => document.RejectionReason)
+            .IsRequired(false)
+            .HasMaxLength(1000);
 
         builder.Property(document => document.IsDeleted)
             .IsRequired()
@@ -65,6 +95,12 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
 
         builder.HasOne<ApplicationUser>()
             .WithMany()
+            .HasForeignKey(document => document.ReviewedById)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
             .HasForeignKey(document => document.DeletedById)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
@@ -73,4 +109,7 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
 
         builder.HasQueryFilter(document => !document.IsDeleted);
     }
+
+    private static string SqlList(IEnumerable<string> values) =>
+        string.Join(", ", values.Select(value => $"'{value}'"));
 }

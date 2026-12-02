@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 
 namespace SANAD.Infrastructure.Persistence.Configurations;
@@ -8,18 +9,22 @@ public sealed class ScoreResultConfiguration : IEntityTypeConfiguration<ScoreRes
 {
     public void Configure(EntityTypeBuilder<ScoreResult> builder)
     {
-        builder.ToTable("ScoreResults");
+        builder.ToTable("ScoreResults", table =>
+        {
+            table.HasCheckConstraint(
+                "CK_ScoreResults_PriorityBand",
+                $"[PriorityBand] IN ({SqlList(PriorityBand.All)})");
+        });
 
         builder.HasKey(result => result.Id);
 
-        // Storage precision only (scores are 0-100). The rounding rule itself is
-        // still UNRESOLVED and is not decided here.
-        builder.Property(result => result.FinancialScore).HasPrecision(7, 4);
-        builder.Property(result => result.SocialScore).HasPrecision(7, 4);
-        builder.Property(result => result.HealthScore).HasPrecision(7, 4);
-        builder.Property(result => result.EducationScore).HasPrecision(7, 4);
-        builder.Property(result => result.BaseScore).HasPrecision(7, 4);
-        builder.Property(result => result.PriorityScore).HasPrecision(7, 4);
+        // Scores are 0-100 and rounded to 2 decimals (approved scoring decision 2).
+        builder.Property(result => result.FinancialScore).HasPrecision(5, 2);
+        builder.Property(result => result.SocialScore).HasPrecision(5, 2);
+        builder.Property(result => result.HealthScore).HasPrecision(5, 2);
+        builder.Property(result => result.EducationScore).HasPrecision(5, 2);
+        builder.Property(result => result.BaseScore).HasPrecision(5, 2);
+        builder.Property(result => result.PriorityScore).HasPrecision(5, 2);
         builder.Property(result => result.WaitFactor).HasPrecision(5, 4);
 
         builder.Property(result => result.WaitDays).IsRequired();
@@ -27,6 +32,8 @@ public sealed class ScoreResultConfiguration : IEntityTypeConfiguration<ScoreRes
         builder.Property(result => result.PriorityBand)
             .IsRequired()
             .HasMaxLength(20);
+
+        builder.Property(result => result.InputsJson).IsRequired();
 
         builder.Property(result => result.CalculatedAt).IsRequired();
 
@@ -47,4 +54,7 @@ public sealed class ScoreResultConfiguration : IEntityTypeConfiguration<ScoreRes
         builder.HasIndex(result => result.CaseId);
         builder.HasIndex(result => result.RuleSetId);
     }
+
+    private static string SqlList(IEnumerable<string> values) =>
+        string.Join(", ", values.Select(value => $"'{value}'"));
 }
