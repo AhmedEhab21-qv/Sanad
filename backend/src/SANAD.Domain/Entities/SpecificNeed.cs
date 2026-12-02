@@ -1,3 +1,5 @@
+using SANAD.Domain.Constants;
+
 namespace SANAD.Domain.Entities;
 
 /// <summary>
@@ -18,7 +20,16 @@ public sealed class SpecificNeed
     public decimal FundedAmount { get; set; }
 
     /// <summary>Open, Funded, Purchased, or Closed (values from the approved ERD).</summary>
-    public string Status { get; set; } = string.Empty;
+    public string Status { get; set; } = NeedStatus.Open;
+
+    /// <summary>
+    /// Set by the Document Reviewer: is partial assistance suitable for this need?
+    /// Null until the reviewer records a decision (requirements FR-DOC-10).
+    /// </summary>
+    public bool? PartialAssistanceSuitable { get; set; }
+
+    /// <summary>Required whenever PartialAssistanceSuitable has a value.</summary>
+    public string? PartialAssistanceReason { get; set; }
 
     public DateTime CreatedAt { get; set; }
 

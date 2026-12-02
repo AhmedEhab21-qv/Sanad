@@ -22,5 +22,10 @@ public sealed class ScoreResult
     public decimal PriorityScore { get; set; }
     public string PriorityBand { get; set; } = string.Empty;
 
+    /// <summary>
+    /// JSON snapshot of the survey values used for this calculation (requirements FR-SC-2).
+    /// </summary>
+    public string InputsJson { get; set; } = "{}";
+
     public DateTime CalculatedAt { get; set; }
 }

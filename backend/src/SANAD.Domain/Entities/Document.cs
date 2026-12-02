@@ -1,3 +1,5 @@
+using SANAD.Domain.Constants;
+
 namespace SANAD.Domain.Entities;
 
 /// <summary>
@@ -17,6 +19,19 @@ public sealed class Document
 
     public string UploadedById { get; set; } = string.Empty;
     public DateTime UploadedAt { get; set; }
+
+    /// <summary>
+    /// Proof-level status: Draft, PendingReview, Verified, or Rejected (approved scoring decision 15).
+    /// Separate from CASE.Status. Only the latest state is stored here.
+    /// </summary>
+    public string Status { get; set; } = DocumentStatus.Draft;
+
+    /// <summary>The Document Reviewer who verified or rejected the document.</summary>
+    public string? ReviewedById { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+
+    /// <summary>Required when the document is rejected.</summary>
+    public string? RejectionReason { get; set; }
 
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
