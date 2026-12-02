@@ -169,7 +169,11 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
 builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
-
+builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
