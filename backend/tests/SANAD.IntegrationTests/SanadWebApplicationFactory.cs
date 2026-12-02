@@ -15,20 +15,32 @@ namespace SANAD.IntegrationTests;
 public sealed class SanadWebApplicationFactory : WebApplicationFactory<Program>
 {
     private readonly int _loginPermitLimit;
+    private readonly string _environmentName;
     private readonly string _databaseName = $"SANAD_Tests_{Guid.NewGuid():N}";
 
-    public SanadWebApplicationFactory() : this(100)
+    public SanadWebApplicationFactory() : this(100, "Development")
     {
     }
 
     internal SanadWebApplicationFactory(int loginPermitLimit)
+        : this(loginPermitLimit, "Development")
+    {
+    }
+
+    internal SanadWebApplicationFactory(string environmentName)
+        : this(100, environmentName)
+    {
+    }
+
+    private SanadWebApplicationFactory(int loginPermitLimit, string environmentName)
     {
         _loginPermitLimit = loginPermitLimit;
+        _environmentName = environmentName;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        builder.UseEnvironment(_environmentName);
         builder.UseSetting(
             "ConnectionStrings:Default",
             "Server=unused;Database=SANAD.Tests;Trusted_Connection=True;TrustServerCertificate=True");

@@ -97,6 +97,16 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Login_RejectsAccountWithMultipleStaffRoles()
+    {
+        var (email, password) = await CreateUserAsync(AppRoles.Manager, AppRoles.FieldOfficer);
+
+        var response = await Client.PostAsJsonAsync("/api/auth/login", new { email, password });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Login_FiveFailedAttemptsLockAccount_AndValidLoginResetsCounter()
     {
         var (email, password) = await CreateUserAsync(AppRoles.Beneficiary);
@@ -149,7 +159,7 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(role, body.Data?.AccountType);
-        Assert.Equal(role == AppRoles.Donor, body.Data?.RequiresEmailVerification);
+        Assert.False(body.Data?.RequiresEmailVerification);
 
         using var scope = Factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
@@ -157,6 +167,42 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
         Assert.NotNull(user);
         Assert.Equal(new[] { role }, await users.GetRolesAsync(user));
         Assert.False(user.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task UnconfirmedDonor_CanLoginAndRefreshWhileVerificationIsDeferred()
+    {
+        var email = $"unconfirmed-donor-{Guid.NewGuid():N}@example.test";
+        var registrationResponse = await Client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email,
+            password = TestPassword,
+            accountType = AppRoles.Donor
+        });
+        var registration = await ReadApiAsync<RegistrationResponse>(registrationResponse);
+
+        Assert.Equal(HttpStatusCode.Created, registrationResponse.StatusCode);
+        Assert.False(registration.Data?.RequiresEmailVerification);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await users.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            Assert.False(user.EmailConfirmed);
+        }
+
+        var loginResponse = await Client.PostAsJsonAsync("/api/auth/login", new { email, password = TestPassword });
+        var login = await ReadApiAsync<LoginResponse>(loginResponse);
+
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        Assert.NotNull(login.Data);
+
+        var refreshResponse = await Client.PostAsJsonAsync(
+            "/api/auth/refresh",
+            new { refreshToken = login.Data.RefreshToken });
+
+        Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
     }
 
     [Theory]
