@@ -17,6 +17,14 @@ public sealed class PaymentWebhookService(IDonationStore store, IPaymentGateway 
             return WebhookOutcome.InvalidSignature;
         }
 
+        return await HandleVerifiedAsync(webhookEvent, payload, cancellationToken);
+    }
+
+    public async Task<WebhookOutcome> HandleVerifiedAsync(
+        GatewayWebhookEvent webhookEvent,
+        string payload,
+        CancellationToken cancellationToken = default)
+    {
         var transaction = await store.GetTransactionByGatewayRefAsync(webhookEvent.GatewayRef, cancellationToken);
         if (transaction is null)
         {

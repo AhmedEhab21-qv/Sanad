@@ -6,4 +6,9 @@ public interface IPaymentWebhookService
         string payload,
         IReadOnlyDictionary<string, string> parameters,
         CancellationToken cancellationToken = default);
+
+    Task<WebhookOutcome> HandleVerifiedAsync(
+        GatewayWebhookEvent webhookEvent,
+        string payload,
+        CancellationToken cancellationToken = default);
 }

@@ -40,6 +40,7 @@ public static class DonationsServiceCollectionExtensions
         services.AddScoped<IDonationStore, DonationStore>();
         services.AddScoped<IDonationService, DonationService>();
         services.AddScoped<IPaymentWebhookService, PaymentWebhookService>();
+        services.AddScoped<IPaymentSimulationService, PaymentSimulationService>();
         services.AddScoped<IDonationExpiryService, DonationExpiryService>();
         services.AddHostedService<DonationExpiryBackgroundService>();
 
