@@ -14,6 +14,8 @@ namespace SANAD.IntegrationTests;
 /// </summary>
 public sealed class SanadWebApplicationFactory : WebApplicationFactory<Program>
 {
+    public const string WebhookSecret = "integration-tests-webhook-secret-0123456789";
+
     private readonly int _loginPermitLimit;
     private readonly string _environmentName;
     private readonly string _databaseName = $"SANAD_Tests_{Guid.NewGuid():N}";
@@ -51,6 +53,7 @@ public sealed class SanadWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("Seed:SuperAdminEmail", "initial-superadmin@example.test");
         builder.UseSetting("Seed:SuperAdminPassword", "Test@12345");
         builder.UseSetting("RateLimiting:Login:PermitLimit", _loginPermitLimit.ToString());
+        builder.UseSetting("Payments:Fake:WebhookSecret", WebhookSecret);
 
         builder.ConfigureTestServices(services =>
         {
