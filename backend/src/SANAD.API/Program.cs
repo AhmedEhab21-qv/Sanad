@@ -18,6 +18,7 @@ using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
 using SANAD.Application.Features.StaffAdministration;
 using SANAD.Infrastructure.Configuration;
+using SANAD.Infrastructure.DependencyInjection;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Repositories;
@@ -177,6 +178,8 @@ builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleS
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
