@@ -16,6 +16,7 @@ public class PaymentTransactionTests
         Assert.Equal("gateway", transaction.Gateway);
         Assert.Equal("ref-1", transaction.GatewayRef);
         Assert.Equal("Initiated", transaction.Status);
+        Assert.Null(transaction.GatewayTransactionId);
         Assert.Null(transaction.PayloadHash);
         Assert.Null(transaction.WebhookReceivedAt);
     }
@@ -36,16 +37,28 @@ public class PaymentTransactionTests
     }
 
     [Fact]
-    public void RecordWebhook_StoresStatusHashAndTime()
+    public void RecordWebhook_StoresStatusHashTimeAndTransactionId()
     {
         var transaction = PaymentTransaction.Create(Guid.NewGuid(), "gateway", "ref-1", "Initiated");
         var at = new DateTime(2026, 11, 30, 11, 0, 0, DateTimeKind.Utc);
 
-        transaction.RecordWebhook("Confirmed", "hash-1", at);
+        transaction.RecordWebhook("Confirmed", "hash-1", at, "tx-9");
 
         Assert.Equal("Confirmed", transaction.Status);
         Assert.Equal("hash-1", transaction.PayloadHash);
         Assert.Equal(at, transaction.WebhookReceivedAt);
+        Assert.Equal("tx-9", transaction.GatewayTransactionId);
+    }
+
+    [Fact]
+    public void RecordWebhook_WithoutTransactionId_KeepsExistingOne()
+    {
+        var transaction = PaymentTransaction.Create(Guid.NewGuid(), "gateway", "ref-1", "Initiated");
+        transaction.RecordWebhook("Failed", "hash-1", DateTime.UtcNow, "tx-9");
+
+        transaction.RecordWebhook("Succeeded", "hash-2", DateTime.UtcNow);
+
+        Assert.Equal("tx-9", transaction.GatewayTransactionId);
     }
 
     [Fact]

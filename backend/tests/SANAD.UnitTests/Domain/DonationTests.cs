@@ -84,6 +84,19 @@ public class DonationTests
     }
 
     [Fact]
+    public void MarkSucceeded_AfterFailed_RecordsLatePayment()
+    {
+        var donation = NewDonation();
+        donation.MarkFailed();
+        var at = new DateTime(2026, 11, 30, 11, 0, 0, DateTimeKind.Utc);
+
+        donation.MarkSucceeded(at);
+
+        Assert.Equal(DonationStatus.Succeeded, donation.Status);
+        Assert.Equal(at, donation.ConfirmedAt);
+    }
+
+    [Fact]
     public void MarkRefunded_RequiresSucceeded()
     {
         var donation = NewDonation();
@@ -106,6 +119,16 @@ public class DonationTests
     }
 
     [Fact]
+    public void MarkSucceeded_AfterRefunded_Throws()
+    {
+        var donation = NewDonation();
+        donation.MarkSucceeded(DateTime.UtcNow);
+        donation.MarkRefunded();
+
+        Assert.Throws<InvalidOperationException>(() => donation.MarkSucceeded(DateTime.UtcNow));
+    }
+
+    [Fact]
     public void MarkFailed_AfterSucceeded_Throws()
     {
         var donation = NewDonation();
@@ -115,11 +138,11 @@ public class DonationTests
     }
 
     [Fact]
-    public void MarkSucceeded_AfterFailed_Throws()
+    public void MarkFailed_AfterFailed_Throws()
     {
         var donation = NewDonation();
         donation.MarkFailed();
 
-        Assert.Throws<InvalidOperationException>(() => donation.MarkSucceeded(DateTime.UtcNow));
+        Assert.Throws<InvalidOperationException>(() => donation.MarkFailed());
     }
 }

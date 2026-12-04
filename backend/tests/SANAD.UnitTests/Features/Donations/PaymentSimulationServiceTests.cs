@@ -27,7 +27,7 @@ public class PaymentSimulationServiceTests
     }
 
     private PaymentSimulationService CreateService() =>
-        new(store, new PaymentWebhookService(store, gateway, time));
+        new(store, new PaymentWebhookService(store, gateway, time), gateway);
 
     [Fact]
     public async Task Simulate_OwnPaymentSuccess_MarksDonationSucceeded()
@@ -91,5 +91,16 @@ public class PaymentSimulationServiceTests
         var result = await CreateService().SimulateAsync("user-1", "missing", true);
 
         Assert.Equal(ServiceStatus.NotFound, result.Status);
+    }
+
+    [Fact]
+    public async Task Simulate_WhenGatewayDoesNotSupportIt_IsConflictAndChangesNothing()
+    {
+        gateway.SupportsSimulation = false;
+
+        var result = await CreateService().SimulateAsync("user-1", "ref-1", true);
+
+        Assert.Equal(ServiceStatus.Conflict, result.Status);
+        Assert.Equal(DonationStatus.Pending, donation.Status);
     }
 }

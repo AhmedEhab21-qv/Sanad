@@ -35,6 +35,13 @@ public class FakePaymentGatewayTests
         Assert.EndsWith(first.GatewayRef, first.PaymentUrl);
     }
 
+    [Fact]
+    public void SupportsSimulation_IsTrueWhenEnabledAndFalseWhenDisabled()
+    {
+        Assert.True(Create().SupportsSimulation);
+        Assert.False(Create(disabled: true).SupportsSimulation);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -48,6 +55,7 @@ public class FakePaymentGatewayTests
         Assert.NotNull(result);
         Assert.Equal("fake-1", result.GatewayRef);
         Assert.Equal(succeeded, result.Succeeded);
+        Assert.False(result.Ignore);
     }
 
     [Fact]
@@ -111,7 +119,7 @@ public class FakePaymentGatewayTests
     [Fact]
     public async Task Refund_WhenEnabled_Completes()
     {
-        await Create().RefundAsync("fake-1", 100m, "EGP");
+        await Create().RefundAsync("fake-1", null, 100m, "EGP");
     }
 
     [Fact]
@@ -121,7 +129,7 @@ public class FakePaymentGatewayTests
 
         await Assert.ThrowsAsync<PaymentGatewayException>(() =>
             gateway.CreatePaymentAsync(new GatewayPaymentRequest(Guid.NewGuid(), 100m, "EGP")));
-        await Assert.ThrowsAsync<PaymentGatewayException>(() => gateway.RefundAsync("fake-1", 100m, "EGP"));
+        await Assert.ThrowsAsync<PaymentGatewayException>(() => gateway.RefundAsync("fake-1", null, 100m, "EGP"));
     }
 
     [Fact]

@@ -43,6 +43,16 @@ public class PaymentWebhookServiceTests
     }
 
     [Fact]
+    public async Task Handle_SuccessEvent_StoresGatewayTransactionId()
+    {
+        gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", true, false, "tx-9");
+
+        await CreateService().HandleAsync("{\"id\":1}", parameters);
+
+        Assert.Equal("tx-9", transaction.GatewayTransactionId);
+    }
+
+    [Fact]
     public async Task Handle_FailureEvent_MarksDonationFailed()
     {
         gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", false);
@@ -53,6 +63,19 @@ public class PaymentWebhookServiceTests
         Assert.Equal(DonationStatus.Failed, donation.Status);
         Assert.Null(donation.ConfirmedAt);
         Assert.Equal("Failed", transaction.Status);
+    }
+
+    [Fact]
+    public async Task Handle_IgnoredEvent_ChangesNothing()
+    {
+        gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", false, true);
+
+        var outcome = await CreateService().HandleAsync("{\"id\":1}", parameters);
+
+        Assert.Equal(WebhookOutcome.Ignored, outcome);
+        Assert.Equal(DonationStatus.Pending, donation.Status);
+        Assert.Equal("Initiated", transaction.Status);
+        Assert.Equal(0, store.SaveCount);
     }
 
     [Fact]
@@ -107,5 +130,36 @@ public class PaymentWebhookServiceTests
 
         Assert.Equal(WebhookOutcome.Duplicate, outcome);
         Assert.Equal(DonationStatus.Succeeded, donation.Status);
+    }
+
+    [Fact]
+    public async Task Handle_SuccessAfterFailure_RecordsLatePayment()
+    {
+        var service = CreateService();
+        gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", false);
+        await service.HandleAsync("{\"id\":1}", parameters);
+        time.Now = time.Now.AddMinutes(40);
+        gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", true, false, "tx-9");
+
+        var outcome = await service.HandleAsync("{\"id\":2}", parameters);
+
+        Assert.Equal(WebhookOutcome.Processed, outcome);
+        Assert.Equal(DonationStatus.Succeeded, donation.Status);
+        Assert.Equal(time.Now.UtcDateTime, donation.ConfirmedAt);
+        Assert.Equal("tx-9", transaction.GatewayTransactionId);
+    }
+
+    [Fact]
+    public async Task Handle_FailureAfterFailure_IsDuplicate()
+    {
+        var service = CreateService();
+        gateway.NextWebhookEvent = new GatewayWebhookEvent("ref-1", false);
+        await service.HandleAsync("{\"id\":1}", parameters);
+        var saves = store.SaveCount;
+
+        var outcome = await service.HandleAsync("{\"id\":2}", parameters);
+
+        Assert.Equal(WebhookOutcome.Duplicate, outcome);
+        Assert.Equal(saves, store.SaveCount);
     }
 }
