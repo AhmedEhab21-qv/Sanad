@@ -934,6 +934,10 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("GatewayTransactionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("PayloadHash")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");

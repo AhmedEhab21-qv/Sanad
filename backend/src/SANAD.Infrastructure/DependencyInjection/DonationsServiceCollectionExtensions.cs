@@ -20,22 +20,34 @@ public static class DonationsServiceCollectionExtensions
         var settings = configuration.GetSection(DonationSettings.SectionName).Get<DonationSettings>() ?? new DonationSettings();
         ValidateSettings(settings);
 
-        var gateway = configuration["Payments:Gateway"] ?? "Fake";
-        if (!string.Equals(gateway, "Fake", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotSupportedException($"Payment gateway '{gateway}' is not implemented yet.");
-        }
-
-        var fakeOptions = configuration.GetSection(FakeGatewayOptions.SectionName).Get<FakeGatewayOptions>()
-                          ?? new FakeGatewayOptions();
-        var fakeDisabled = environment.IsProduction();
-
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(settings);
-        services.AddSingleton<IPaymentGateway>(provider => new FakePaymentGateway(
-            fakeOptions,
-            fakeDisabled,
-            provider.GetRequiredService<ILogger<FakePaymentGateway>>()));
+
+        var gateway = configuration["Payments:Gateway"] ?? "Fake";
+        if (string.Equals(gateway, "Fake", StringComparison.OrdinalIgnoreCase))
+        {
+            var fakeOptions = configuration.GetSection(FakeGatewayOptions.SectionName).Get<FakeGatewayOptions>()
+                              ?? new FakeGatewayOptions();
+            var fakeDisabled = environment.IsProduction();
+
+            services.AddSingleton<IPaymentGateway>(provider => new FakePaymentGateway(
+                fakeOptions,
+                fakeDisabled,
+                provider.GetRequiredService<ILogger<FakePaymentGateway>>()));
+        }
+        else if (string.Equals(gateway, "Paymob", StringComparison.OrdinalIgnoreCase))
+        {
+            var paymobOptions = configuration.GetSection(PaymobOptions.SectionName).Get<PaymobOptions>()
+                                ?? new PaymobOptions();
+            ValidatePaymob(paymobOptions);
+
+            services.AddSingleton(paymobOptions);
+            services.AddHttpClient<IPaymentGateway, PaymobGateway>(client => client.Timeout = TimeSpan.FromSeconds(20));
+        }
+        else
+        {
+            throw new NotSupportedException($"Payment gateway '{gateway}' is not supported.");
+        }
 
         services.AddScoped<IDonationStore, DonationStore>();
         services.AddScoped<IDonationService, DonationService>();
@@ -67,6 +79,52 @@ public static class DonationsServiceCollectionExtensions
         if (settings.ExpiryMinutes <= 0)
         {
             throw new InvalidOperationException("Donations:ExpiryMinutes must be greater than zero.");
+        }
+    }
+
+    private static void ValidatePaymob(PaymobOptions options)
+    {
+        var missing = new List<string>();
+
+        if (string.IsNullOrWhiteSpace(options.SecretKey))
+        {
+            missing.Add(nameof(options.SecretKey));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.PublicKey))
+        {
+            missing.Add(nameof(options.PublicKey));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.HmacSecret))
+        {
+            missing.Add(nameof(options.HmacSecret));
+        }
+
+        if (options.IntegrationId <= 0)
+        {
+            missing.Add(nameof(options.IntegrationId));
+        }
+
+        if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _))
+        {
+            missing.Add(nameof(options.BaseUrl));
+        }
+
+        if (!Uri.TryCreate(options.NotificationUrl, UriKind.Absolute, out _))
+        {
+            missing.Add(nameof(options.NotificationUrl));
+        }
+
+        if (!Uri.TryCreate(options.RedirectionUrl, UriKind.Absolute, out _))
+        {
+            missing.Add(nameof(options.RedirectionUrl));
+        }
+
+        if (missing.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Payments:Paymob is not configured correctly. Missing or invalid: {string.Join(", ", missing)}.");
         }
     }
 }

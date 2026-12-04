@@ -20,6 +20,7 @@ public sealed class DevPaymentsController(
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> SimulateAsync([FromBody] SimulatePaymentRequest request, CancellationToken cancellationToken)
     {
         if (!environment.IsDevelopment())
@@ -41,8 +42,12 @@ public sealed class DevPaymentsController(
             request.Succeeded!.Value,
             cancellationToken);
 
-        return result.Succeeded
-            ? Ok(ApiResponse<string>.Ok(result.Value.ToString()))
-            : NotFound(ApiResponse<string>.Fail(result.Error ?? "Payment not found."));
+        if (result.Succeeded)
+        {
+            return Ok(ApiResponse<string>.Ok(result.Value.ToString()));
+        }
+
+        var body = ApiResponse<string>.Fail(result.Error ?? "Payment not found.");
+        return result.Status == ServiceStatus.Conflict ? Conflict(body) : NotFound(body);
     }
 }

@@ -15,6 +15,7 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
 
         builder.Property(transaction => transaction.Gateway).IsRequired().HasMaxLength(50);
         builder.Property(transaction => transaction.GatewayRef).IsRequired().HasMaxLength(200);
+        builder.Property(transaction => transaction.GatewayTransactionId).HasMaxLength(100);
         builder.Property(transaction => transaction.Status).IsRequired().HasMaxLength(50);
         builder.Property(transaction => transaction.PayloadHash).HasMaxLength(128);
 

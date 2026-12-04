@@ -40,7 +40,7 @@ public sealed class PaymentsController(IPaymentWebhookService webhookService) : 
         var outcome = await webhookService.HandleAsync(payload, parameters, cancellationToken);
         return outcome switch
         {
-            WebhookOutcome.Processed or WebhookOutcome.Duplicate =>
+            WebhookOutcome.Processed or WebhookOutcome.Duplicate or WebhookOutcome.Ignored =>
                 Ok(ApiResponse<string>.Ok(outcome.ToString())),
             WebhookOutcome.InvalidSignature =>
                 Unauthorized(ApiResponse<string>.Fail("Invalid signature.")),

@@ -11,6 +11,8 @@ public sealed class FakePaymentGateway(FakeGatewayOptions options, bool disabled
 {
     public string Name => "FakeGateway";
 
+    public bool SupportsSimulation => !disabled;
+
     public Task<GatewayPaymentSession> CreatePaymentAsync(GatewayPaymentRequest request, CancellationToken cancellationToken = default)
     {
         EnsureEnabled();
@@ -65,7 +67,12 @@ public sealed class FakePaymentGateway(FakeGatewayOptions options, bool disabled
         }
     }
 
-    public Task RefundAsync(string gatewayRef, decimal amount, string currency, CancellationToken cancellationToken = default)
+    public Task RefundAsync(
+        string gatewayRef,
+        string? gatewayTransactionId,
+        decimal amount,
+        string currency,
+        CancellationToken cancellationToken = default)
     {
         EnsureEnabled();
 

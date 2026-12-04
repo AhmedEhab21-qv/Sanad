@@ -66,7 +66,10 @@ public sealed class Donation
 
     public void MarkSucceeded(DateTime confirmedAt)
     {
-        EnsureStatus(DonationStatus.Pending);
+        if (Status is not (DonationStatus.Pending or DonationStatus.Failed))
+        {
+            throw new InvalidOperationException($"Donation status {Status} does not allow this transition.");
+        }
 
         Status = DonationStatus.Succeeded;
         ConfirmedAt = confirmedAt;

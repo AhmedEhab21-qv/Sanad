@@ -25,6 +25,11 @@ public sealed class PaymentWebhookService(IDonationStore store, IPaymentGateway 
         string payload,
         CancellationToken cancellationToken = default)
     {
+        if (webhookEvent.Ignore)
+        {
+            return WebhookOutcome.Ignored;
+        }
+
         var transaction = await store.GetTransactionByGatewayRefAsync(webhookEvent.GatewayRef, cancellationToken);
         if (transaction is null)
         {
@@ -37,7 +42,9 @@ public sealed class PaymentWebhookService(IDonationStore store, IPaymentGateway 
             return WebhookOutcome.UnknownReference;
         }
 
-        if (donation.Status != DonationStatus.Pending)
+        var canApply = donation.Status == DonationStatus.Pending
+                       || (donation.Status == DonationStatus.Failed && webhookEvent.Succeeded);
+        if (!canApply)
         {
             return WebhookOutcome.Duplicate;
         }
@@ -47,12 +54,12 @@ public sealed class PaymentWebhookService(IDonationStore store, IPaymentGateway 
 
         if (webhookEvent.Succeeded)
         {
-            transaction.RecordWebhook("Succeeded", payloadHash, now);
+            transaction.RecordWebhook("Succeeded", payloadHash, now, webhookEvent.GatewayTransactionId);
             donation.MarkSucceeded(now);
         }
         else
         {
-            transaction.RecordWebhook("Failed", payloadHash, now);
+            transaction.RecordWebhook("Failed", payloadHash, now, webhookEvent.GatewayTransactionId);
             donation.MarkFailed();
         }
 

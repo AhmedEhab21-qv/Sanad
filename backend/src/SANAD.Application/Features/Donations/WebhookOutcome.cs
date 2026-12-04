@@ -4,6 +4,7 @@ public enum WebhookOutcome
 {
     Processed,
     Duplicate,
+    Ignored,
     InvalidSignature,
     UnknownReference
 }

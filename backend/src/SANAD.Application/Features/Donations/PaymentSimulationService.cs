@@ -1,6 +1,9 @@
 namespace SANAD.Application.Features.Donations;
 
-public sealed class PaymentSimulationService(IDonationStore store, IPaymentWebhookService webhookService) : IPaymentSimulationService
+public sealed class PaymentSimulationService(
+    IDonationStore store,
+    IPaymentWebhookService webhookService,
+    IPaymentGateway gateway) : IPaymentSimulationService
 {
     public async Task<ServiceResult<WebhookOutcome>> SimulateAsync(
         string userId,
@@ -8,6 +11,13 @@ public sealed class PaymentSimulationService(IDonationStore store, IPaymentWebho
         bool succeeded,
         CancellationToken cancellationToken = default)
     {
+        if (!gateway.SupportsSimulation)
+        {
+            return ServiceResult<WebhookOutcome>.Failure(
+                ServiceStatus.Conflict,
+                "Payment simulation is not available for the configured gateway.");
+        }
+
         var donor = await store.GetDonorByUserIdAsync(userId, cancellationToken);
         var transaction = await store.GetTransactionByGatewayRefAsync(gatewayRef, cancellationToken);
         if (donor is null || transaction is null)

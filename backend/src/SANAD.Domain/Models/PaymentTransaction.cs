@@ -10,6 +10,7 @@ public sealed class PaymentTransaction
     public Guid DonationId { get; private set; }
     public string Gateway { get; private set; } = string.Empty;
     public string GatewayRef { get; private set; } = string.Empty;
+    public string? GatewayTransactionId { get; private set; }
     public string Status { get; private set; } = string.Empty;
     public string? PayloadHash { get; private set; }
     public DateTime? WebhookReceivedAt { get; private set; }
@@ -35,7 +36,7 @@ public sealed class PaymentTransaction
         };
     }
 
-    public void RecordWebhook(string status, string payloadHash, DateTime receivedAt)
+    public void RecordWebhook(string status, string payloadHash, DateTime receivedAt, string? gatewayTransactionId = null)
     {
         RequireText(status, nameof(status));
         RequireText(payloadHash, nameof(payloadHash));
@@ -43,6 +44,11 @@ public sealed class PaymentTransaction
         Status = status;
         PayloadHash = payloadHash;
         WebhookReceivedAt = receivedAt;
+
+        if (!string.IsNullOrWhiteSpace(gatewayTransactionId))
+        {
+            GatewayTransactionId = gatewayTransactionId;
+        }
     }
 
     private static void RequireText(string value, string parameterName)

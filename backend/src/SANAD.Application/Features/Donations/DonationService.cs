@@ -80,7 +80,7 @@ public sealed class DonationService(
         try
         {
             session = await gateway.CreatePaymentAsync(
-                new GatewayPaymentRequest(donation.Id, donation.Amount, donation.Currency),
+                new GatewayPaymentRequest(donation.Id, donation.Amount, donation.Currency, settings.ExpiryMinutes * 60),
                 cancellationToken);
         }
         catch (PaymentGatewayException)
@@ -143,7 +143,12 @@ public sealed class DonationService(
 
         try
         {
-            await gateway.RefundAsync(transaction.GatewayRef, donation.Amount, donation.Currency, cancellationToken);
+            await gateway.RefundAsync(
+                transaction.GatewayRef,
+                transaction.GatewayTransactionId,
+                donation.Amount,
+                donation.Currency,
+                cancellationToken);
         }
         catch (PaymentGatewayException)
         {
