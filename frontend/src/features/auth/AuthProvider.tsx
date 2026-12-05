@@ -17,6 +17,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  const markOnboardingComplete = useCallback(() => {
+    setUser((current) => current ? { ...current, isOnboardingComplete: true } : current)
+  }, [])
+
   useEffect(() => {
     const handleUnauthorized = () => setUser(null)
     window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized)
@@ -29,9 +33,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: user !== null,
       login,
       logout,
+      markOnboardingComplete,
       hasRole: (role: string) => user?.roles.includes(role) ?? false,
     }),
-    [user, login, logout],
+    [user, login, logout, markOnboardingComplete],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

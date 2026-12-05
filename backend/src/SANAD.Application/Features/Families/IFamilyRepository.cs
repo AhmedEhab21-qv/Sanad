@@ -18,8 +18,6 @@ public interface IFamilyRepository
 
     Task<Family?> GetByBeneficiaryUserIdAsync(string beneficiaryUserId, bool includeMembers = true, CancellationToken cancellationToken = default);
 
-    Task<bool> ExistsByBeneficiaryUserIdAsync(string beneficiaryUserId, CancellationToken cancellationToken = default);
-
     Task<bool> IsNationalIdHashUniqueAsync(string nationalIdHash, Guid? excludeMemberId = null, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -28,7 +26,7 @@ public interface IFamilyRepository
     /// </summary>
     Task<IReadOnlyList<Family>> GetAllActiveAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 
-    Task AddAsync(Family family, CancellationToken cancellationToken = default);
+    Task<bool> CompleteOnboardingAsync(Family family, string beneficiaryUserId, CancellationToken cancellationToken = default);
 
     void Update(Family family);
 

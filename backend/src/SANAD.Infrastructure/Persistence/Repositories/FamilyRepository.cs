@@ -43,11 +43,6 @@ public sealed class FamilyRepository(AppDbContext context) : IFamilyRepository
         return await query.FirstOrDefaultAsync(f => f.PrimaryBeneficiaryUserId == beneficiaryUserId, cancellationToken);
     }
 
-    public async Task<bool> ExistsByBeneficiaryUserIdAsync(string beneficiaryUserId, CancellationToken cancellationToken = default)
-    {
-        return await context.Families.AnyAsync(f => f.PrimaryBeneficiaryUserId == beneficiaryUserId, cancellationToken);
-    }
-
     public async Task<bool> IsNationalIdHashUniqueAsync(string nationalIdHash, Guid? excludeMemberId = null, CancellationToken cancellationToken = default)
     {
         var query = context.FamilyMembers.IgnoreQueryFilters();
@@ -71,9 +66,32 @@ public sealed class FamilyRepository(AppDbContext context) : IFamilyRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task AddAsync(Family family, CancellationToken cancellationToken = default)
+    public async Task<bool> CompleteOnboardingAsync(
+        Family family,
+        string beneficiaryUserId,
+        CancellationToken cancellationToken = default)
     {
+        var user = await context.Users.SingleOrDefaultAsync(
+            item => item.Id == beneficiaryUserId,
+            cancellationToken);
+        if (user is null || user.IsOnboardingComplete)
+        {
+            return false;
+        }
+
+        var alreadyLinked = await context.Families
+            .IgnoreQueryFilters()
+            .AnyAsync(item => item.PrimaryBeneficiaryUserId == beneficiaryUserId, cancellationToken);
+        if (alreadyLinked)
+        {
+            return false;
+        }
+
+        user.IsOnboardingComplete = true;
         await context.Families.AddAsync(family, cancellationToken);
+        // A single SaveChanges persists the family and onboarding state together transactionally.
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public void Update(Family family)

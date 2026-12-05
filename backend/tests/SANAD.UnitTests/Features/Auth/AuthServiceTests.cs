@@ -14,7 +14,7 @@ public sealed class AuthServiceTests
     {
         var roles = new[] { AppRoles.Manager };
         var identity = new FakeIdentityService(
-            AuthResult.Success("user-1", "manager@example.test", roles));
+            AuthResult.Success("user-1", "manager@example.test", roles, isOnboardingComplete: true));
         var tokens = new FakeJwtTokenGenerator(Token);
         var refreshTokens = new FakeRefreshTokenStore(RefreshToken);
         var service = new AuthService(identity, tokens, refreshTokens);
@@ -33,6 +33,7 @@ public sealed class AuthServiceTests
         Assert.Equal(RefreshToken.ExpiresAtUtc, result.Response.RefreshTokenExpiresAtUtc);
         Assert.Equal("manager@example.test", result.Response.Email);
         Assert.Equal(roles, result.Response.Roles);
+        Assert.True(result.Response.IsOnboardingComplete);
         Assert.Equal("manager@example.test", identity.CapturedEmail);
         Assert.Equal(1, tokens.CallCount);
         Assert.Equal("user-1", tokens.CapturedUserId);
@@ -68,7 +69,7 @@ public sealed class AuthServiceTests
         string password)
     {
         var identity = new FakeIdentityService(
-            AuthResult.Success("user-1", email, [AppRoles.Donor]));
+            AuthResult.Success("user-1", email, [AppRoles.Donor], isOnboardingComplete: true));
         var tokens = new FakeJwtTokenGenerator(Token);
         var service = new AuthService(identity, tokens, new FakeRefreshTokenStore(RefreshToken));
 

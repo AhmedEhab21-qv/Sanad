@@ -32,7 +32,8 @@ public sealed class AuthService(
             refreshToken.Value,
             refreshToken.ExpiresAtUtc,
             result.Email,
-            result.Roles);
+            result.Roles,
+            result.IsOnboardingComplete);
         return AuthLoginResult.Success(response);
     }
 
@@ -57,7 +58,8 @@ public sealed class AuthService(
             ? AuthRegistrationResult.Success(new RegistrationResponse(
                 email,
                 request.AccountType,
-                RequiresEmailVerification: false))
+                RequiresEmailVerification: false,
+                RequiresFamilyOnboarding: request.AccountType == AppRoles.Beneficiary))
             : AuthRegistrationResult.Failure("Registration could not be completed.");
     }
 
@@ -90,7 +92,8 @@ public sealed class AuthService(
             rotation.RefreshToken,
             rotation.ExpiresAtUtc,
             account.Email,
-            account.Roles);
+            account.Roles,
+            account.IsOnboardingComplete);
         return AuthLoginResult.Success(response);
     }
 
