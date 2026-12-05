@@ -177,6 +177,12 @@ builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleS
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
+builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
+    new SANAD.Infrastructure.Storage.LocalFileStorage(
+        sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
+        ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -185,6 +191,9 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .AllowAnyMethod()));
 
 builder.Services.AddHealthChecks();
+
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedRepository, SANAD.Infrastructure.Persistence.Repositories.SpecificNeedRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedService, SANAD.Application.Features.SpecificNeeds.SpecificNeedService>();
 
 var app = builder.Build();
 
