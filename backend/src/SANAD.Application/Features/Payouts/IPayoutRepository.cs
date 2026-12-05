@@ -1,0 +1,32 @@
+using SANAD.Domain.Entities;
+using SANAD.Domain.Enums;
+
+namespace SANAD.Application.Features.Payouts;
+
+public interface IPayoutRepository
+{
+    /// <summary>Loads a tracked payout with its approvals.</summary>
+    Task<Payout?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Payout>> GetAsync(
+        IReadOnlyCollection<PayoutStatus>? statuses,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>True when the case has a payout that is not yet executed.</summary>
+    Task<bool> HasOpenPayoutForCaseAsync(Guid caseId, Guid? excludedPayoutId, CancellationToken cancellationToken = default);
+
+    Task<DateTime?> GetLastExecutedAtAsync(Guid caseId, Guid? excludedPayoutId, CancellationToken cancellationToken = default);
+
+    /// <summary>Donations minus fees, refunds and payouts. Allocations do not reserve money.</summary>
+    Task<decimal> GetAvailableBalanceAsync(CancellationToken cancellationToken = default);
+
+    Task AddAsync(Payout payout, CancellationToken cancellationToken = default);
+
+    Task AddApprovalAsync(PayoutApproval approval, CancellationToken cancellationToken = default);
+
+    Task AddLedgerEntryAsync(LedgerEntry entry, CancellationToken cancellationToken = default);
+
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
+}

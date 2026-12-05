@@ -4,8 +4,8 @@ namespace SANAD.Domain.Entities;
 
 /// <summary>
 /// Immutable financial ledger record. Exactly one of DonationId, AllocationId, PayoutId is set,
-/// and it must match EntryType (DR-16). Amount signs and accounting semantics are UNRESOLVED,
-/// so no sign rule is enforced here. Never updated or deleted.
+/// and it must match EntryType (DR-16). Amounts are always positive; the direction of the money
+/// comes from EntryType (Donation is incoming; Fee, Refund and Payout are outgoing). Never updated or deleted.
 /// </summary>
 public class LedgerEntry
 {
@@ -35,6 +35,13 @@ public class LedgerEntry
         Guid? payoutId,
         DateTime createdAt)
     {
+        if (amount <= 0)
+        {
+            throw new ArgumentException(
+                "A ledger amount must be positive; the direction comes from the entry type.",
+                nameof(amount));
+        }
+
         var references = (donationId.HasValue ? 1 : 0)
                          + (allocationId.HasValue ? 1 : 0)
                          + (payoutId.HasValue ? 1 : 0);

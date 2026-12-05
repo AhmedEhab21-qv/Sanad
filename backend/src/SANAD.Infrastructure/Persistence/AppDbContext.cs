@@ -20,6 +20,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<CaseApproval> CaseApprovals => Set<CaseApproval>();
 
+    // Module 4: Fund Allocation & Payouts.
+    public DbSet<DonationAllocation> DonationAllocations => Set<DonationAllocation>();
+
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+
+    public DbSet<Payout> Payouts => Set<Payout>();
+
+    public DbSet<PayoutApproval> PayoutApprovals => Set<PayoutApproval>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

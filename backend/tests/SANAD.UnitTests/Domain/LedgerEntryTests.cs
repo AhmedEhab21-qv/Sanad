@@ -55,4 +55,13 @@ public class LedgerEntryTests
         Assert.Throws<ArgumentException>(() =>
             LedgerEntry.Create(type, 1m, Guid.NewGuid(), null, null, Now));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Create_WithNonPositiveAmount_Throws(int amount)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            LedgerEntry.Create(LedgerEntryType.Donation, amount, Guid.NewGuid(), null, null, Now));
+    }
 }

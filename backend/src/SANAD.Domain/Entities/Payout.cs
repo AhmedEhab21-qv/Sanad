@@ -1,10 +1,15 @@
 using SANAD.Domain.Enums;
+using SANAD.Domain.Exceptions;
 
 namespace SANAD.Domain.Entities;
 
 /// <summary>
 /// A release of funds for a case. Workflow: Manager authorizes, Payout Auditor reviews,
 /// Treasurer executes. Financial record: never physically deleted.
+///
+/// Approved transitions: Requested -> Authorized -> AuditApproved | Returned; AuditApproved -> Executed.
+/// Proposed transitions (pending approval): Returned -> Authorized (Manager re-authorizes),
+/// AuditApproved -> Failed -> AuditApproved (Treasurer retry on the same audited payout).
 /// </summary>
 public class Payout
 {
@@ -27,4 +32,157 @@ public class Payout
     public DateTime? ExecutedAt { get; set; }
 
     public ICollection<PayoutApproval> Approvals { get; set; } = new List<PayoutApproval>();
+
+    public static Payout Create(Guid caseId, decimal amount, PayoutMethod method, DateTime now)
+    {
+        if (caseId == Guid.Empty)
+        {
+            throw new PayoutRuleViolationException("A case is required.");
+        }
+
+        EnsurePositive(amount);
+
+        return new Payout
+        {
+            Id = Guid.NewGuid(),
+            CaseId = caseId,
+            Amount = amount,
+            Status = PayoutStatus.Requested,
+            Method = method,
+            CreatedAt = now
+        };
+    }
+
+    /// <summary>Manager authorizes a new request, or re-authorizes a payout the auditor returned.</summary>
+    public PayoutApproval Authorize(string actorId, decimal? amount, DateTime now)
+    {
+        if (Status is not (PayoutStatus.Requested or PayoutStatus.Returned))
+        {
+            throw Invalid("authorized");
+        }
+
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.ManagerAuthorize);
+
+        if (amount.HasValue)
+        {
+            EnsurePositive(amount.Value);
+            Amount = amount.Value;
+        }
+
+        Status = PayoutStatus.Authorized;
+        return Record(PayoutApprovalStep.ManagerAuthorize, actorId, PayoutApprovalDecision.Approved, null, now);
+    }
+
+    public PayoutApproval ApproveAudit(string actorId, string? comment, DateTime now)
+    {
+        RequireStatus(PayoutStatus.Authorized, "approved by the auditor");
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.AuditorCheck);
+
+        Status = PayoutStatus.AuditApproved;
+        return Record(PayoutApprovalStep.AuditorCheck, actorId, PayoutApprovalDecision.Approved, Clean(comment), now);
+    }
+
+    public PayoutApproval ReturnToManager(string actorId, string? reason, DateTime now)
+    {
+        RequireStatus(PayoutStatus.Authorized, "returned");
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.AuditorCheck);
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new PayoutRuleViolationException("A reason is required when returning a payout.");
+        }
+
+        Status = PayoutStatus.Returned;
+        return Record(PayoutApprovalStep.AuditorCheck, actorId, PayoutApprovalDecision.Returned, reason.Trim(), now);
+    }
+
+    public PayoutApproval Execute(string actorId, string? reference, DateTime now)
+    {
+        RequireStatus(PayoutStatus.AuditApproved, "executed");
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
+
+        if (string.IsNullOrWhiteSpace(reference))
+        {
+            throw new PayoutRuleViolationException("A transfer reference is required to execute a payout.");
+        }
+
+        Status = PayoutStatus.Executed;
+        Reference = reference.Trim();
+        ExecutedAt = now;
+        return Record(PayoutApprovalStep.TreasurerExecute, actorId, PayoutApprovalDecision.Approved, null, now);
+    }
+
+    /// <summary>The transfer was attempted and failed. The audited amount stays locked.</summary>
+    public void MarkFailed(string actorId)
+    {
+        RequireStatus(PayoutStatus.AuditApproved, "marked as failed");
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
+        Status = PayoutStatus.Failed;
+    }
+
+    /// <summary>Retry on the same audited payout, with the same locked amount and no new review.</summary>
+    public void Retry(string actorId)
+    {
+        RequireStatus(PayoutStatus.Failed, "retried");
+        EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
+        Status = PayoutStatus.AuditApproved;
+    }
+
+    private PayoutApproval Record(
+        PayoutApprovalStep step,
+        string actorId,
+        PayoutApprovalDecision decision,
+        string? comment,
+        DateTime now)
+    {
+        var approval = new PayoutApproval
+        {
+            Id = Guid.NewGuid(),
+            PayoutId = Id,
+            Step = step,
+            ActorId = actorId,
+            Decision = decision,
+            Comment = comment,
+            DecidedAt = now
+        };
+
+        Approvals.Add(approval);
+        return approval;
+    }
+
+    private void RequireStatus(PayoutStatus expected, string action)
+    {
+        if (Status != expected)
+        {
+            throw Invalid(action);
+        }
+    }
+
+    // A user may repeat the same step (re-authorize after a return) but never hold a second, different step.
+    private void EnsureNoOtherStep(string actorId, PayoutApprovalStep step)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            throw new PayoutRuleViolationException("An acting user is required.");
+        }
+
+        if (Approvals.Any(a => a.ActorId == actorId && a.Step != step))
+        {
+            throw new PayoutRuleViolationException(
+                "A user cannot perform more than one approval step on the same payout.");
+        }
+    }
+
+    private static void EnsurePositive(decimal amount)
+    {
+        if (amount <= 0)
+        {
+            throw new PayoutRuleViolationException("The payout amount must be greater than zero.");
+        }
+    }
+
+    private PayoutRuleViolationException Invalid(string action) =>
+        new($"A payout in status '{Status}' cannot be {action}.");
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
