@@ -26,14 +26,13 @@ public sealed class IdentityService(
         }
 
         var signIn = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
-        if (!signIn.Succeeded)
+        if (!signIn.Succeeded || !user.IsActive)
         {
             return AuthResult.Failure("Invalid email or password.");
         }
 
         var roles = await users.GetRolesAsync(user);
-        if (!HasValidRoles(roles) ||
-            (roles.Contains(AppRoles.Donor, StringComparer.Ordinal) && !user.EmailConfirmed))
+        if (!HasValidRoles(roles))
         {
             return AuthResult.Failure("Invalid email or password.");
         }
@@ -47,14 +46,13 @@ public sealed class IdentityService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var user = await users.FindByIdAsync(userId);
-        if (user is null || await users.IsLockedOutAsync(user))
+        if (user is null || !user.IsActive || await users.IsLockedOutAsync(user))
         {
             return AuthResult.Failure("Invalid account.");
         }
 
         var roles = await users.GetRolesAsync(user);
-        if (!HasValidRoles(roles) ||
-            (roles.Contains(AppRoles.Donor, StringComparer.Ordinal) && !user.EmailConfirmed))
+        if (!HasValidRoles(roles))
         {
             return AuthResult.Failure("Invalid account.");
         }
@@ -111,12 +109,7 @@ public sealed class IdentityService(
 
     private static bool HasValidRoles(IList<string> roles)
     {
-        var publicRoleCount = roles.Count(role =>
-            AppRoles.PublicRegistration.Contains(role, StringComparer.Ordinal));
-
-        return roles.Count > 0 &&
-               roles.All(role => AppRoles.All.Contains(role, StringComparer.Ordinal)) &&
-               publicRoleCount <= 1 &&
-               (publicRoleCount == 0 || roles.Count == 1);
+        return roles.Count == 1 &&
+               AppRoles.All.Contains(roles[0], StringComparer.Ordinal);
     }
 }

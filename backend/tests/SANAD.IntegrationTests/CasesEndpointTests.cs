@@ -245,12 +245,23 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
         var created = await CreateCaseAsync(beneficiaryToken);
         await PostAsync($"/api/cases/{created.Id}/submit", beneficiaryToken);
 
-        var (dualRoleEmail, dualRolePassword) = await CreateUserAsync(AppRoles.FieldOfficer, AppRoles.DocumentReviewer);
-        var dualRoleToken = await LoginAsync(dualRoleEmail, dualRolePassword);
+        var (staffEmail, staffPassword) = await CreateUserAsync(AppRoles.FieldOfficer);
+        var fieldOfficerToken = await LoginAsync(staffEmail, staffPassword);
 
-        await ApproveAsync(created.Id, dualRoleToken, CaseApprovalStep.FieldAssessment);
+        await ApproveAsync(created.Id, fieldOfficerToken, CaseApprovalStep.FieldAssessment);
 
-        var response = await PostJsonAsync($"/api/cases/{created.Id}/approvals", dualRoleToken, new
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var staffUser = await users.FindByEmailAsync(staffEmail);
+            Assert.NotNull(staffUser);
+            Assert.True((await users.RemoveFromRoleAsync(staffUser, AppRoles.FieldOfficer)).Succeeded);
+            Assert.True((await users.AddToRoleAsync(staffUser, AppRoles.DocumentReviewer)).Succeeded);
+        }
+
+        var documentReviewerToken = await LoginAsync(staffEmail, staffPassword);
+
+        var response = await PostJsonAsync($"/api/cases/{created.Id}/approvals", documentReviewerToken, new
         {
             step = CaseApprovalStep.DocumentVerification,
             decision = CaseApprovalDecision.Approved,

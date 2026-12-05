@@ -213,9 +213,17 @@ API startup to ensure all eight roles and provision the configured SuperAdmin.
 Seeding never resets an existing password. If the configured account already
 exists without roles, startup fails and requires manual verification before
 role assignment. The optional Manager seed is Development-only. Public
-registration accepts only Donor or Beneficiary; Donor sign-in stays blocked
-until email verification delivery is implemented. Expired refresh-token records
-are cleaned at startup and once daily afterward.
+registration accepts only Donor or Beneficiary. Donor email verification is
+deferred from the MVP: unconfirmed Donor accounts may sign in, but their email
+must not be treated as verified identity or recovery information. Email
+delivery remains needed for approved receipts and notifications; the provider
+is unselected. Super Admin staff-management APIs support listing, creating,
+role changes, and activation/deactivation in Development. They do not assign
+SuperAdmin or convert public accounts, and never return passwords. Inactive
+accounts cannot log in or refresh; already-issued access tokens remain valid
+until expiry. Mutations return HTTP 503 outside Development until Module 5's
+durable audit writer is integrated, and they must not be released before then.
+Expired refresh-token records are cleaned at startup and once daily afterward.
 
 Apply the Identity migration before starting the API for the first time. This
 command creates the database tables; it does not create role or user records:
@@ -283,6 +291,10 @@ screen remains a role-gated smoke-test page, not a staff-management feature.
 | `POST` | `/api/cases/{id}/approvals` | FieldOfficer, DocumentReviewer, Manager | Record ordered approval/rejection step |
 | `POST` | `/api/cases/{id}/return-to-draft` | Beneficiary | Return a Rejected case to Draft for correction |
 | `POST` | `/api/cases/{id}/withdraw` | Beneficiary | Withdraw a submitted case before payout |
+| `GET` | `/api/admin/staff` | SuperAdmin | List staff accounts |
+| `POST` | `/api/admin/staff` | SuperAdmin, Development only | Create a staff account with an approved role |
+| `PUT` | `/api/admin/staff/{userId}/role` | SuperAdmin, Development only | Change an existing staff role |
+| `PUT` | `/api/admin/staff/{userId}/activation` | SuperAdmin, Development only | Activate or deactivate a staff account |
 | `GET` | `/api/test/authenticated` | Authenticated | Confirms JWT authentication |
 | `GET` | `/api/test/manager` | Manager | Confirms Manager-role authorization |
 | `GET` | `/api/test/staff-administration` | SuperAdmin | Confirms staff-administration policy authorization |

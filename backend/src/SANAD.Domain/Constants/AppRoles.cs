@@ -16,6 +16,15 @@ public static class AppRoles
 
     public static readonly string[] PublicRegistration = [Beneficiary, Donor];
 
+    public static readonly string[] StaffAdministration =
+    [
+        Manager,
+        DocumentReviewer,
+        FieldOfficer,
+        PayoutAuditor,
+        Treasurer
+    ];
+
     public static readonly string[] All =
     [
         Beneficiary,

@@ -344,12 +344,23 @@ unresolved. Their presence does not indicate that they have been implemented.
 - **FR-AUTH-4:** A Beneficiary registration creates a family assistance
   account/application path; it does not automatically make that family
   eligible or approved for assistance.
-- **FR-AUTH-5:** Donors shall verify their email address during registration.
-  Phone verification by OTP is optional in the original specification.
+- **FR-AUTH-5:** Donor email verification is deferred from the MVP to a later
+  phase. During the MVP, Donors may register, sign in, and refresh tokens while
+  `EmailConfirmed` is false. An unverified email shall not be treated as proof
+  of account ownership or used for account recovery. Phone verification by OTP
+  remains optional in the original specification.
 - **FR-AUTH-6:** Except for the initial Super Admin provisioned as described
   in FR-AUTH-8, staff accounts shall be created through the administrative
   process. Only Super Admin may create staff accounts, assign or change staff
-  roles, and activate or deactivate staff accounts.
+  roles, and activate or deactivate staff accounts. In the MVP, each
+  staff account shall have exactly one role from `Manager`,
+  `DocumentReviewer`, `FieldOfficer`, `PayoutAuditor`, or `Treasurer`.
+  Staff-administration APIs shall not assign `SuperAdmin` or convert a public
+  Donor or Beneficiary account into a staff account. Super Admin supplies the
+  initial staff password for secure communication outside the application;
+  an invitation-email workflow is deferred. A forced password change is not
+  required in this MVP. Deactivated staff accounts cannot log in or refresh
+  tokens; access tokens issued before deactivation remain valid until expiry.
 - **FR-AUTH-7:** Users cannot change their account type themselves. A requested
   change requires contact with administration and an authorized administrative
   process.
@@ -359,9 +370,15 @@ unresolved. Their presence does not indicate that they have been implemented.
 - **FR-AUTH-9:** Authentication, login, and OTP endpoints shall be protected
   against repeated attempts as specified by NFR-1.
 
-Donor email delivery/verification is not implemented in the foundation. Donor
-accounts remain unable to sign in until an approved email-delivery and
-verification workflow is added.
+Donor email verification is deferred from the MVP by project-lead decision.
+Unconfirmed Donor accounts may sign in during this phase; the email remains
+unverified. Email delivery is still required for approved receipts and
+notifications, and its provider remains unselected.
+
+Staff-administration API mutations are currently available only in the
+Development environment while durable audit integration is pending. They must
+remain unavailable outside Development and must not be released until the
+Module 5 audit writer records the FR-ROLE-12 events.
 
 ASP.NET Core Identity is the source of truth for users, roles, and
 authentication. These requirements do not authorize a second authentication
@@ -1100,9 +1117,10 @@ of raw card data are required as described in Section 5.6.
 
 Email and SMS delivery are required for V1. The source names SMTP/SendGrid for
 email and Twilio or a local Egyptian provider for SMS. No provider is selected.
-Email verification and optional phone OTP are part of the original account
-requirements. Arabic templates are required; English templates remain
-unresolved.
+Donor email verification is deferred from the MVP to a later phase; optional
+phone OTP remains part of the original account requirements. Email delivery
+for receipts and notifications remains required where specified. Arabic
+templates are required; English templates remain unresolved.
 
 ### 9.3 Document storage and PDFs
 

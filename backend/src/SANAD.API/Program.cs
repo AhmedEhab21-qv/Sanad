@@ -16,7 +16,12 @@ using SANAD.Application.Features.Auth;
 using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
+
 using SANAD.Application.Features.Payouts;
+
+
+using SANAD.Application.Features.StaffAdministration;
+
 using SANAD.Infrastructure.Configuration;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
@@ -162,6 +167,8 @@ builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IRefreshTokenStore, IdentityRefreshTokenStore>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IStaffAdministrationService, StaffAdministrationService>();
+builder.Services.AddScoped<IStaffAccountStore, IdentityStaffAccountStore>();
 builder.Services.AddHostedService<ExpiredRefreshTokenCleanupService>();
 builder.Services.AddScoped<ICurrentUserReader, CurrentUserReader>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
@@ -170,9 +177,21 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
 builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
+
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(
     builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
+
+
+builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddSingleton(
+builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
 

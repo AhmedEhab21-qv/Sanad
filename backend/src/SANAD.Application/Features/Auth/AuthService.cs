@@ -57,7 +57,7 @@ public sealed class AuthService(
             ? AuthRegistrationResult.Success(new RegistrationResponse(
                 email,
                 request.AccountType,
-                request.AccountType == AppRoles.Donor))
+                RequiresEmailVerification: false))
             : AuthRegistrationResult.Failure("Registration could not be completed.");
     }
 

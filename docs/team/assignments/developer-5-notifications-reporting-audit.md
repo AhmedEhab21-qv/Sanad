@@ -78,6 +78,19 @@ other modules retain ownership of their entities and business rules. Do not
 introduce HTTP or microservice communication; the system uses one application
 and shared database.
 
+At the end of Module 5 integration, provide the durable append-only audit
+writer required by the shared Identity staff-administration contract in
+[`../../integration/module-contracts.md`](../../integration/module-contracts.md).
+It must record `StaffAccountCreated`, `StaffRoleChanged`, `StaffActivated`,
+and `StaffDeactivated` events with the Super Admin actor ID, target Identity
+user ID, event time, and only the old/new staff role or active-state values.
+Never include email addresses, passwords, tokens, or other credentials in
+audit values. Staff-administration mutations must remain unavailable outside
+the Development environment until this writer is integrated, and must not be
+released until this writer is integrated. The current staff-admin API is
+available for Development testing only; its mutations return HTTP 503 in other
+environments.
+
 Consume other modules through agreed APIs and identifiers. Coordinate shared
 frontend changes with the project lead and use actual APIs for final
 integration. Do not duplicate other modules' entities or business logic.
@@ -91,6 +104,10 @@ behavior, system-generated events, and sensitive-value handling. Verify local
 SQL Server migrations and relevant backend unit/integration tests. Add frontend
 component/integration tests for approved pages, routes, API states, role-aware
 access, and notification/report/audit user interactions.
+
+Also verify that the four staff-administration audit actions use the correct
+actor and target identifiers, preserve append-only history, and never persist
+credentials or unrelated personal data.
 
 ## 8. Mandatory backend implementation order
 

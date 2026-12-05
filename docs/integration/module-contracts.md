@@ -12,7 +12,9 @@ The repository currently contains the authentication foundation, the
 backend slices, including Manager deactivation/reactivation and the approved
 case workflow. Module 1's family/case frontend, final-payout closure
 integration, Module 5 audit integration, and the remaining business-module
-entities and workflows are not implemented. The ERD at
+entities and workflows are not implemented. Shared Identity staff-
+administration APIs are implemented for Development; mutations return HTTP 503
+outside Development until the Module 5 audit writer is integrated. The ERD at
 [`../architecture/sanad_erd.mermaid`](../architecture/sanad_erd.mermaid) is the
 source for the entity, attribute, key, relationship, and status information
 recorded below.
@@ -32,6 +34,65 @@ These ownership assignments cover every business entity in the ERD. `USER`,
 existing Identity foundation, not duplicate business-module entities. These are
 ownership boundaries within the same application, not separate applications,
 services, or databases.
+
+### Shared Identity staff administration and audit handoff
+
+Staff administration is a cross-cutting Identity-foundation responsibility,
+not an additional business module.
+Only Super Admin may create staff accounts, assign or change staff roles, and
+activate or deactivate staff accounts. These operations do not grant Super
+Admin access to beneficiary, case, document, donation, allocation, or payout
+data.
+
+For the current Development-only MVP staff-administration API:
+
+- Each staff account has exactly one assigned staff role from `Manager`,
+  `DocumentReviewer`, `FieldOfficer`, `PayoutAuditor`, or `Treasurer`.
+- These APIs must not assign `SuperAdmin` or convert a public `Donor` or
+  `Beneficiary` account into a staff account. The initial Super Admin remains
+  provisioned through secure seeding.
+- Super Admin supplies the initial staff password and communicates it securely
+  outside the application. No invitation-email workflow is part of this MVP
+  scope. A forced password change is not required in this MVP. Passwords and
+  credentials must never be returned, logged, or audited.
+- Staff account activation state uses the Identity user's `IsActive` field.
+  New staff accounts are active by default. Inactive accounts cannot log in or
+  refresh tokens; previously issued access tokens remain usable until expiry
+  (at most 15 minutes).
+- Role changes are reflected in newly issued tokens; previously issued access
+  tokens remain valid until expiry.
+
+The current Development API shapes are:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/staff` | List staff accounts |
+| `POST` | `/api/admin/staff` | Create a staff account with email, initial password, and one approved role |
+| `PUT` | `/api/admin/staff/{userId}/role` | Change an existing staff account's role |
+| `PUT` | `/api/admin/staff/{userId}/activation` | Activate or deactivate an existing staff account |
+
+All routes require Super Admin authorization. Responses contain only Identity
+user ID, email, staff role, and active state; never the password. Public
+Donor/Beneficiary accounts and the Super Admin account cannot be changed by
+these routes.
+
+FR-ROLE-12 requires immutable audit records for staff account creation, role
+changes, activation, and deactivation. Module 5 owns `AUDITLOG` and its durable
+writer. Developer 5's audit integration is a prerequisite for enabling these
+mutations outside Development or releasing them.
+Coordinate these events with Developer 5 at the end of Module 5:
+
+| Action | `AUDITLOG.EntityName` | `AUDITLOG.EntityId` | `OldValue` / `NewValue` |
+| --- | --- | --- | --- |
+| `StaffAccountCreated` | `IdentityUser` | Target Identity user ID | `null` / assigned staff role |
+| `StaffRoleChanged` | `IdentityUser` | Target Identity user ID | Previous / new staff role |
+| `StaffActivated` | `IdentityUser` | Target Identity user ID | `false` / `true` |
+| `StaffDeactivated` | `IdentityUser` | Target Identity user ID | `true` / `false` |
+
+For each event, `AUDITLOG.UserId` is the authenticated Super Admin actor and
+`At` is the event time. Do not include email addresses, passwords, tokens, or
+other credentials in audit values. Durable audit emission remains unimplemented
+pending this integration.
 
 ## ERD-verified entities and attributes
 
