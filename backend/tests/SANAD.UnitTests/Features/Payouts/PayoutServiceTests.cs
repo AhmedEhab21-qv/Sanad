@@ -1,3 +1,4 @@
+using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.Payouts;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
@@ -14,15 +15,19 @@ public class PayoutServiceTests
 
     private readonly FakePayoutRepository _payouts = new();
     private readonly FakeCaseRepository _cases = new();
+    private readonly FakeScoreResultRepository _scores = new();
+    private readonly ICaseService _caseService;
+    private readonly FakeCaseService _caseControl;
     private readonly FixedTimeProvider _time = new(new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero));
     private readonly PayoutService _service;
 
     public PayoutServiceTests()
     {
-        _service = new PayoutService(_payouts, _cases, new PayoutOptions(), _time);
+        (_caseService, _caseControl) = FakeCaseService.Create();
+        _service = new PayoutService(_payouts, _cases, _caseService, _scores, new PayoutOptions(), _time);
     }
 
-    private Guid SeedCase(string status = CaseStatus.Verified, bool eligibilityApproved = true)
+    private Guid SeedCase(string status = CaseStatus.Verified, bool eligibilityApproved = true, bool scored = true)
     {
         var caseEntity = new Case { Id = Guid.NewGuid(), CreatedByUserId = "officer", Status = status };
         if (eligibilityApproved)
@@ -39,6 +44,19 @@ public class PayoutServiceTests
         }
 
         _cases.Cases.Add(caseEntity);
+
+        if (scored)
+        {
+            _scores.Results.Add(new ScoreResult
+            {
+                Id = Guid.NewGuid(),
+                CaseId = caseEntity.Id,
+                PriorityScore = 60m,
+                PriorityBand = "High",
+                CalculatedAt = _time.GetUtcNow().UtcDateTime
+            });
+        }
+
         return caseEntity.Id;
     }
 
@@ -46,17 +64,17 @@ public class PayoutServiceTests
         _payouts.Ledger.Add(LedgerEntry.Create(
             LedgerEntryType.Donation, amount, Guid.NewGuid(), null, null, _time.GetUtcNow().UtcDateTime));
 
-    private async Task<PayoutDto> CreateAsync(Guid caseId, decimal amount = 1000m)
+    private async Task<PayoutDto> CreateAsync(Guid caseId, decimal amount = 1000m, bool isFinal = false)
     {
         var result = await _service.CreateAsync(
-            Manager, new CreatePayoutRequest { CaseId = caseId, Amount = amount, Method = "Bank" });
+            Manager, new CreatePayoutRequest { CaseId = caseId, Amount = amount, Method = "Bank", IsFinal = isFinal });
         Assert.True(result.Succeeded, result.Message ?? "create failed");
         return result.Data!;
     }
 
-    private async Task<PayoutDto> AuditedAsync(Guid caseId, decimal amount = 1000m)
+    private async Task<PayoutDto> AuditedAsync(Guid caseId, decimal amount = 1000m, bool isFinal = false)
     {
-        var created = await CreateAsync(caseId, amount);
+        var created = await CreateAsync(caseId, amount, isFinal);
         await _service.AuthorizeAsync(created.Id, Manager, new AuthorizePayoutRequest());
         var audited = await _service.ApproveAuditAsync(created.Id, Auditor, new PayoutDecisionRequest());
         Assert.True(audited.Succeeded, audited.Message ?? "audit failed");
@@ -319,5 +337,84 @@ public class PayoutServiceTests
 
         Assert.False(executed.Succeeded);
         Assert.Equal(0, _payouts.Ledger.Count(item => item.EntryType == LedgerEntryType.Payout));
+    }
+
+    [Fact]
+    public async Task Audit_IsRejectedWhenTheCaseHasNoScore()
+    {
+        var created = await CreateAsync(SeedCase(scored: false));
+        await _service.AuthorizeAsync(created.Id, Manager, new AuthorizePayoutRequest());
+
+        var audit = await _service.ApproveAuditAsync(created.Id, Auditor, new PayoutDecisionRequest());
+
+        Assert.False(audit.Succeeded);
+        Assert.Contains("no score", audit.Message!);
+    }
+
+    [Fact]
+    public async Task FinalPayout_ClosesTheCaseAfterExecution()
+    {
+        SeedFunds(5000m);
+        var caseId = SeedCase();
+        var audited = await AuditedAsync(caseId, 1000m, isFinal: true);
+
+        var executed = await _service.ExecuteAsync(audited.Id, Treasurer, new ExecutePayoutRequest { Reference = "TRX-F" });
+
+        Assert.True(executed.Succeeded, executed.Message ?? "execute failed");
+        Assert.True(executed.Data!.IsFinal);
+        Assert.Equal(1, _caseControl.Closed.Count);
+        Assert.Equal(caseId, _caseControl.Closed[0].CaseId);
+        Assert.Equal(Treasurer, _caseControl.Closed[0].ActorId);
+    }
+
+    [Fact]
+    public async Task NormalPayout_DoesNotCloseTheCase()
+    {
+        SeedFunds(5000m);
+        var audited = await AuditedAsync(SeedCase(), 1000m);
+
+        await _service.ExecuteAsync(audited.Id, Treasurer, new ExecutePayoutRequest { Reference = "TRX-N" });
+
+        Assert.Equal(0, _caseControl.Closed.Count);
+    }
+
+    [Fact]
+    public async Task FailedCaseClosure_DoesNotUndoTheExecution()
+    {
+        SeedFunds(5000m);
+        _caseControl.CloseSucceeds = false;
+        var audited = await AuditedAsync(SeedCase(), 1000m, isFinal: true);
+
+        var executed = await _service.ExecuteAsync(audited.Id, Treasurer, new ExecutePayoutRequest { Reference = "TRX-X" });
+
+        Assert.True(executed.Succeeded);
+        Assert.Equal("Executed", executed.Data!.Status);
+        Assert.Contains("could not be closed", executed.Message!);
+    }
+
+    [Fact]
+    public async Task Manager_CanMarkThePayoutAsFinalWhenAuthorizing()
+    {
+        var created = await CreateAsync(SeedCase());
+        Assert.False(created.IsFinal);
+
+        var authorized = await _service.AuthorizeAsync(
+            created.Id, Manager, new AuthorizePayoutRequest { IsFinal = true });
+
+        Assert.True(authorized.Data!.IsFinal);
+    }
+
+    [Fact]
+    public async Task ConflictingChange_IsReportedAndNothingIsExecuted()
+    {
+        SeedFunds(5000m);
+        var audited = await AuditedAsync(SeedCase(), 1000m);
+        _payouts.FailNextSaveWithConcurrency = true;
+
+        var executed = await _service.ExecuteAsync(audited.Id, Treasurer, new ExecutePayoutRequest { Reference = "TRX-C" });
+
+        Assert.False(executed.Succeeded);
+        Assert.Contains("changed by someone else", executed.Message!);
+        Assert.Equal(0, _caseControl.Closed.Count);
     }
 }

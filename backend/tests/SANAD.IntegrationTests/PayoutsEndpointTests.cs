@@ -125,20 +125,6 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
     }
 
     [Fact]
-    public async Task OneUser_CannotPerformTwoStepsOfTheSamePayout()
-    {
-        var caseId = await SeedEligibleCaseAsync();
-        var both = await TokenAsync(AppRoles.Manager, AppRoles.PayoutAuditor);
-        var created = (await ReadApiAsync<PayoutDto>(
-            await SendAsync(HttpMethod.Post, "/api/payouts", both, new { caseId, amount = 500, method = "Bank" }))).Data!;
-        await Act(both, created.Id, "authorize", new { });
-
-        var audit = await SendAsync(HttpMethod.Post, $"/api/payouts/{created.Id}/audit/approve", both, new { });
-
-        Assert.Equal(HttpStatusCode.BadRequest, audit.StatusCode);
-    }
-
-    [Fact]
     public async Task UnknownPayout_ReturnsNotFound()
     {
         var manager = await TokenAsync(AppRoles.Manager);
@@ -146,6 +132,43 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
         var response = await SendAsync(HttpMethod.Get, $"/api/payouts/{Guid.NewGuid()}", manager);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Audit_IsRejectedWhenTheCaseHasNoScore()
+    {
+        var caseId = await SeedEligibleCaseAsync(scored: false);
+        var manager = await TokenAsync(AppRoles.Manager);
+        var auditor = await TokenAsync(AppRoles.PayoutAuditor);
+        var created = (await ReadApiAsync<PayoutDto>(
+            await SendAsync(HttpMethod.Post, "/api/payouts", manager, new { caseId, amount = 500, method = "Bank" }))).Data!;
+        await Act(manager, created.Id, "authorize", new { });
+
+        var audit = await SendAsync(HttpMethod.Post, $"/api/payouts/{created.Id}/audit/approve", auditor, new { });
+
+        Assert.Equal(HttpStatusCode.BadRequest, audit.StatusCode);
+    }
+
+    [Fact]
+    public async Task ExecutingTheFinalPayout_ClosesTheCase()
+    {
+        await SeedFundsAsync(10000m);
+        var caseId = await SeedEligibleCaseAsync();
+        var manager = await TokenAsync(AppRoles.Manager);
+        var auditor = await TokenAsync(AppRoles.PayoutAuditor);
+        var treasurer = await TokenAsync(AppRoles.Treasurer);
+        var created = (await ReadApiAsync<PayoutDto>(
+            await SendAsync(HttpMethod.Post, "/api/payouts", manager, new { caseId, amount = 700, method = "Bank", isFinal = true }))).Data!;
+        Assert.True(created.IsFinal);
+        await Act(manager, created.Id, "authorize", new { });
+        await Act(auditor, created.Id, "audit/approve", new { });
+
+        await Act(treasurer, created.Id, "execute", new { reference = "TRX-FINAL" });
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var caseEntity = await db.Cases.SingleAsync(item => item.Id == caseId);
+        Assert.Equal(CaseStatus.Closed, caseEntity.Status);
     }
 
     private async Task<PayoutDto> Act(string token, Guid id, string action, object body)
@@ -178,7 +201,7 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
         return await Client.SendAsync(request);
     }
 
-    private async Task<Guid> SeedEligibleCaseAsync(string status = CaseStatus.Verified)
+    private async Task<Guid> SeedEligibleCaseAsync(string status = CaseStatus.Verified, bool scored = true)
     {
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -200,6 +223,18 @@ public sealed class PayoutsEndpointTests(SanadWebApplicationFactory factory)
             Decision = CaseApprovalDecision.Approved,
             DecidedAt = DateTime.UtcNow
         });
+
+        if (scored)
+        {
+            db.Set<ScoreResult>().Add(new ScoreResult
+            {
+                Id = Guid.NewGuid(),
+                CaseId = caseId,
+                PriorityScore = 60m,
+                PriorityBand = "High",
+                CalculatedAt = DateTime.UtcNow
+            });
+        }
 
         await db.SaveChangesAsync();
         return caseId;

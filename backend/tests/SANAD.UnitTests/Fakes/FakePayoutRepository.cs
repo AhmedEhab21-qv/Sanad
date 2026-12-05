@@ -14,6 +14,9 @@ internal sealed class FakePayoutRepository : IPayoutRepository
 
     public int SaveCount { get; private set; }
 
+    /// <summary>When set, the next save fails as if someone else changed the payout first.</summary>
+    public bool FailNextSaveWithConcurrency { get; set; }
+
     public Task<Payout?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Payouts.FirstOrDefault(item => item.Id == id));
 
@@ -52,6 +55,9 @@ internal sealed class FakePayoutRepository : IPayoutRepository
         return Task.FromResult(incoming - outgoing);
     }
 
+    public Task<T> InSerializableTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default) =>
+        work();
+
     public Task AddAsync(Payout payout, CancellationToken cancellationToken = default)
     {
         Payouts.Add(payout);
@@ -72,6 +78,12 @@ internal sealed class FakePayoutRepository : IPayoutRepository
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        if (FailNextSaveWithConcurrency)
+        {
+            FailNextSaveWithConcurrency = false;
+            throw new PayoutConcurrencyException();
+        }
+
         SaveCount++;
         return Task.CompletedTask;
     }

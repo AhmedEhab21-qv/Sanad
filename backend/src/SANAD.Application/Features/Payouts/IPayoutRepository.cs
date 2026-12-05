@@ -22,6 +22,12 @@ public interface IPayoutRepository
     /// <summary>Donations minus fees, refunds and payouts. Allocations do not reserve money.</summary>
     Task<decimal> GetAvailableBalanceAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Runs the work in one serializable database transaction so two payouts cannot both pass
+    /// the balance check. Providers without transactions (the in-memory test store) just run it.
+    /// </summary>
+    Task<T> InSerializableTransactionAsync<T>(Func<Task<T>> work, CancellationToken cancellationToken = default);
+
     Task AddAsync(Payout payout, CancellationToken cancellationToken = default);
 
     Task AddApprovalAsync(PayoutApproval approval, CancellationToken cancellationToken = default);

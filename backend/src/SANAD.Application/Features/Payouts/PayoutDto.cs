@@ -10,6 +10,7 @@ public sealed record PayoutDto(
     string Status,
     string Method,
     string? Reference,
+    bool IsFinal,
     DateTime CreatedAt,
     DateTime? ExecutedAt,
     IReadOnlyList<PayoutApprovalDto> Approvals);

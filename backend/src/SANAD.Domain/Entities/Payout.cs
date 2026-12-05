@@ -31,9 +31,21 @@ public class Payout
 
     public DateTime? ExecutedAt { get; set; }
 
+    /// <summary>
+    /// Set by the Manager when this is the last payout for the case. Executing it closes the case.
+    /// Proposed field, pending ERD approval.
+    /// </summary>
+    public bool IsFinal { get; set; }
+
+    /// <summary>
+    /// Optimistic concurrency token, replaced on every state change so two people cannot
+    /// act on the same payout at the same time. Proposed field, pending ERD approval.
+    /// </summary>
+    public Guid ConcurrencyStamp { get; set; }
+
     public ICollection<PayoutApproval> Approvals { get; set; } = new List<PayoutApproval>();
 
-    public static Payout Create(Guid caseId, decimal amount, PayoutMethod method, DateTime now)
+    public static Payout Create(Guid caseId, decimal amount, PayoutMethod method, DateTime now, bool isFinal = false)
     {
         if (caseId == Guid.Empty)
         {
@@ -49,12 +61,14 @@ public class Payout
             Amount = amount,
             Status = PayoutStatus.Requested,
             Method = method,
-            CreatedAt = now
+            CreatedAt = now,
+            IsFinal = isFinal,
+            ConcurrencyStamp = Guid.NewGuid()
         };
     }
 
     /// <summary>Manager authorizes a new request, or re-authorizes a payout the auditor returned.</summary>
-    public PayoutApproval Authorize(string actorId, decimal? amount, DateTime now)
+    public PayoutApproval Authorize(string actorId, decimal? amount, DateTime now, bool? isFinal = null)
     {
         if (Status is not (PayoutStatus.Requested or PayoutStatus.Returned))
         {
@@ -69,7 +83,13 @@ public class Payout
             Amount = amount.Value;
         }
 
+        if (isFinal.HasValue)
+        {
+            IsFinal = isFinal.Value;
+        }
+
         Status = PayoutStatus.Authorized;
+        Touch();
         return Record(PayoutApprovalStep.ManagerAuthorize, actorId, PayoutApprovalDecision.Approved, null, now);
     }
 
@@ -79,6 +99,7 @@ public class Payout
         EnsureNoOtherStep(actorId, PayoutApprovalStep.AuditorCheck);
 
         Status = PayoutStatus.AuditApproved;
+        Touch();
         return Record(PayoutApprovalStep.AuditorCheck, actorId, PayoutApprovalDecision.Approved, Clean(comment), now);
     }
 
@@ -93,6 +114,7 @@ public class Payout
         }
 
         Status = PayoutStatus.Returned;
+        Touch();
         return Record(PayoutApprovalStep.AuditorCheck, actorId, PayoutApprovalDecision.Returned, reason.Trim(), now);
     }
 
@@ -109,6 +131,7 @@ public class Payout
         Status = PayoutStatus.Executed;
         Reference = reference.Trim();
         ExecutedAt = now;
+        Touch();
         return Record(PayoutApprovalStep.TreasurerExecute, actorId, PayoutApprovalDecision.Approved, null, now);
     }
 
@@ -118,6 +141,7 @@ public class Payout
         RequireStatus(PayoutStatus.AuditApproved, "marked as failed");
         EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
         Status = PayoutStatus.Failed;
+        Touch();
     }
 
     /// <summary>Retry on the same audited payout, with the same locked amount and no new review.</summary>
@@ -126,7 +150,10 @@ public class Payout
         RequireStatus(PayoutStatus.Failed, "retried");
         EnsureNoOtherStep(actorId, PayoutApprovalStep.TreasurerExecute);
         Status = PayoutStatus.AuditApproved;
+        Touch();
     }
+
+    private void Touch() => ConcurrencyStamp = Guid.NewGuid();
 
     private PayoutApproval Record(
         PayoutApprovalStep step,

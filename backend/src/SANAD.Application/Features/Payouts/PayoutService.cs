@@ -1,5 +1,6 @@
 using SANAD.Application.Common;
 using SANAD.Application.Features.Cases;
+using SANAD.Application.Features.Scoring;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 using SANAD.Domain.Enums;
@@ -10,6 +11,8 @@ namespace SANAD.Application.Features.Payouts;
 public sealed class PayoutService(
     IPayoutRepository payouts,
     ICaseRepository cases,
+    ICaseService caseService,
+    IScoreResultRepository scores,
     PayoutOptions options,
     TimeProvider timeProvider) : IPayoutService
 {
@@ -56,7 +59,7 @@ public sealed class PayoutService(
 
         try
         {
-            var payout = Payout.Create(request.CaseId, request.Amount, method, Now);
+            var payout = Payout.Create(request.CaseId, request.Amount, method, Now, request.IsFinal);
             await payouts.AddAsync(payout, cancellationToken);
             await payouts.SaveChangesAsync(cancellationToken);
             return ApiResponse<PayoutDto>.Ok(ToDto(payout));
@@ -115,7 +118,7 @@ public sealed class PayoutService(
         }
 
         return await TransitionAsync(id, cancellationToken, payout =>
-            payout.Authorize(actorId, request.Amount, Now));
+            payout.Authorize(actorId, request.Amount, Now, request.IsFinal));
     }
 
     public async Task<ApiResponse<PayoutDto>> ApproveAuditAsync(
@@ -144,6 +147,12 @@ public sealed class PayoutService(
             return ApiResponse<PayoutDto>.Fail(caseCheck);
         }
 
+        if (await scores.GetLatestByCaseAsync(payout.CaseId, cancellationToken) is null)
+        {
+            return ApiResponse<PayoutDto>.Fail(
+                "The case has no score yet. Scoring is required before a payout can be approved.");
+        }
+
         var periodError = await CheckPeriodAsync(payout.CaseId, payout.Id, cancellationToken);
         if (periodError is not null)
         {
@@ -167,6 +176,43 @@ public sealed class PayoutService(
         string actorId,
         ExecutePayoutRequest request,
         CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // Balance check, status change and ledger entry run in one serializable transaction,
+            // so two payouts cannot both pass the balance check.
+            var outcome = await payouts.InSerializableTransactionAsync(
+                () => ExecuteCoreAsync(id, actorId, request, cancellationToken),
+                cancellationToken);
+
+            if (!outcome.Succeeded || outcome.Data is not { IsFinal: true })
+            {
+                return outcome;
+            }
+
+            // The final payout closes the case. The transfer already happened, so a failed close
+            // never undoes the execution; it is reported so the Manager can follow up.
+            var closed = await caseService.CloseAfterFinalPayoutAsync(outcome.Data.CaseId, actorId, cancellationToken);
+            return closed.Succeeded
+                ? outcome
+                : new ApiResponse<PayoutDto>
+                {
+                    Succeeded = true,
+                    Data = outcome.Data,
+                    Message = $"Payout executed, but the case could not be closed: {closed.Message}"
+                };
+        }
+        catch (PayoutConcurrencyException exception)
+        {
+            return ApiResponse<PayoutDto>.Fail(exception.Message);
+        }
+    }
+
+    private async Task<ApiResponse<PayoutDto>> ExecuteCoreAsync(
+        Guid id,
+        string actorId,
+        ExecutePayoutRequest request,
+        CancellationToken cancellationToken)
     {
         var payout = await payouts.GetByIdAsync(id, cancellationToken);
         if (payout is null)
@@ -255,6 +301,10 @@ public sealed class PayoutService(
         {
             return ApiResponse<PayoutDto>.Fail(exception.Message);
         }
+        catch (PayoutConcurrencyException exception)
+        {
+            return ApiResponse<PayoutDto>.Fail(exception.Message);
+        }
     }
 
     private string? ValidateAmount(decimal amount)
@@ -327,6 +377,7 @@ public sealed class PayoutService(
         payout.Status.ToString(),
         payout.Method.ToString(),
         payout.Reference,
+        payout.IsFinal,
         payout.CreatedAt,
         payout.ExecutedAt,
         payout.Approvals

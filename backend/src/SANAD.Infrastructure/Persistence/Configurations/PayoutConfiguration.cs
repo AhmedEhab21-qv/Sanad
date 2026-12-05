@@ -16,8 +16,18 @@ public sealed class PayoutConfiguration : IEntityTypeConfiguration<Payout>
         builder.Property(x => x.Method).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.Reference).HasMaxLength(100);
         builder.Property(x => x.CreatedAt).IsRequired();
+        builder.Property(x => x.IsFinal).IsRequired();
 
-        // The Case foreign key is added once the Case entity exists on the shared branch.
+        // Replaced on every state change, so two people cannot act on the same payout at once.
+        builder.Property(x => x.ConcurrencyStamp).IsConcurrencyToken().IsRequired();
+
+        // Financial records stay visible even if the case is later soft-deleted, so there is
+        // deliberately no query filter here.
+        builder.HasOne<Case>()
+            .WithMany()
+            .HasForeignKey(x => x.CaseId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(x => x.CaseId);
         builder.HasIndex(x => x.Status);
 

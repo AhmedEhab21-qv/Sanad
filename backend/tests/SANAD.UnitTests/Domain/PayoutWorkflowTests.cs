@@ -129,4 +129,35 @@ public class PayoutWorkflowTests
         Assert.Throws<PayoutRuleViolationException>(() => NewPayout().MarkFailed("treasurer"));
         Assert.Throws<PayoutRuleViolationException>(() => AuditApproved().Retry("treasurer"));
     }
+
+    [Fact]
+    public void FinalFlag_CanBeSetOnCreate_AndChangedByTheManager()
+    {
+        var payout = Payout.Create(Guid.NewGuid(), 500m, PayoutMethod.Cash, Now, isFinal: true);
+        Assert.True(payout.IsFinal);
+
+        payout.Authorize("manager", null, Now, isFinal: false);
+
+        Assert.False(payout.IsFinal);
+    }
+
+    [Fact]
+    public void EveryStateChange_ReplacesTheConcurrencyStamp()
+    {
+        var payout = NewPayout();
+        var stamps = new List<Guid> { payout.ConcurrencyStamp };
+
+        payout.Authorize("manager", null, Now);
+        stamps.Add(payout.ConcurrencyStamp);
+        payout.ApproveAudit("auditor", null, Now);
+        stamps.Add(payout.ConcurrencyStamp);
+        payout.MarkFailed("treasurer");
+        stamps.Add(payout.ConcurrencyStamp);
+        payout.Retry("treasurer");
+        stamps.Add(payout.ConcurrencyStamp);
+        payout.Execute("treasurer", "TRX", Now);
+        stamps.Add(payout.ConcurrencyStamp);
+
+        Assert.Equal(stamps.Count, stamps.Distinct().Count());
+    }
 }

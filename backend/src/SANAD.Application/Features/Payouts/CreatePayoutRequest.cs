@@ -14,4 +14,7 @@ public sealed class CreatePayoutRequest
     [Required]
     [StringLength(32)]
     public string Method { get; set; } = string.Empty;
+
+    /// <summary>True when this is the last payout for the case; executing it closes the case.</summary>
+    public bool IsFinal { get; set; }
 }

@@ -80,4 +80,36 @@ public class PayoutModelConfigurationTests
 
         Assert.Contains(constraints, c => c.Name == LedgerEntryConfiguration.ExactlyOneReferenceConstraint);
     }
+
+    [Fact]
+    public void Payout_UsesAConcurrencyToken()
+    {
+        using var context = CreateContext();
+
+        var stamp = GetModel(context).FindEntityType(typeof(Payout))!.FindProperty("ConcurrencyStamp")!;
+
+        Assert.True(stamp.IsConcurrencyToken);
+    }
+
+    [Theory]
+    [InlineData(typeof(Payout))]
+    [InlineData(typeof(DonationAllocation))]
+    public void PayoutAndAllocation_AreLinkedToTheirCase(Type entity)
+    {
+        using var context = CreateContext();
+
+        var foreignKeys = GetModel(context).FindEntityType(entity)!.GetForeignKeys();
+
+        Assert.Contains(foreignKeys, key => key.PrincipalEntityType.ClrType == typeof(Case));
+    }
+
+    [Fact]
+    public void Allocation_IsLinkedToItsSpecificNeed()
+    {
+        using var context = CreateContext();
+
+        var foreignKeys = GetModel(context).FindEntityType(typeof(DonationAllocation))!.GetForeignKeys();
+
+        Assert.Contains(foreignKeys, key => key.PrincipalEntityType.ClrType == typeof(SpecificNeed));
+    }
 }

@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SANAD.Application.Features.Payouts;
 using SANAD.Domain.Entities;
@@ -86,6 +87,23 @@ public sealed class PayoutRepository(AppDbContext context) : IPayoutRepository
         return incoming - outgoing;
     }
 
+    public async Task<T> InSerializableTransactionAsync<T>(
+        Func<Task<T>> work,
+        CancellationToken cancellationToken = default)
+    {
+        // The in-memory test store has no transactions, so it just runs the work.
+        if (!context.Database.IsRelational())
+        {
+            return await work();
+        }
+
+        await using var transaction = await context.Database
+            .BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var result = await work();
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task AddAsync(Payout payout, CancellationToken cancellationToken = default)
     {
         await context.Payouts.AddAsync(payout, cancellationToken);
@@ -103,6 +121,13 @@ public sealed class PayoutRepository(AppDbContext context) : IPayoutRepository
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new PayoutConcurrencyException();
+        }
     }
 }
