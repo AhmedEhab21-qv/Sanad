@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SANAD.API.Authorization;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Cases;
 using SANAD.Domain.Constants;
@@ -22,7 +23,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Only one active case per family is allowed.
     /// </summary>
     [HttpPost]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> CreateCaseAsync(
@@ -48,7 +49,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Gets all cases belonging to the authenticated Beneficiary's family.
     /// </summary>
     [HttpGet("me")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<CaseDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyCasesAsync(CancellationToken cancellationToken)
     {
@@ -86,7 +87,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Gets one case. The response is restricted to fields approved for the caller's role.
     /// </summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = $"{AppRoles.Beneficiary},{StaffCaseRoles}")]
+    [Authorize(Roles = $"{AppRoles.Beneficiary},{StaffCaseRoles}", Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status404NotFound)]
@@ -108,7 +109,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Submits a Draft case for review after the complete survey has been supplied.
     /// </summary>
     [HttpPost("{id:guid}/submit")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> SubmitCaseAsync(
         [FromRoute] Guid id,
@@ -129,7 +130,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// before the field assessment is approved.
     /// </summary>
     [HttpPut("{id:guid}/survey")]
-    [Authorize(Roles = SurveyEditorRoles)]
+    [Authorize(Roles = SurveyEditorRoles, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateSurveyAsync(
         [FromRoute] Guid id,
@@ -151,7 +152,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// step order, and predecessor approvals.
     /// </summary>
     [HttpPost("{id:guid}/approvals")]
-    [Authorize(Roles = StaffCaseRoles)]
+    [Authorize(Roles = StaffCaseRoles, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> RecordApprovalAsync(
         [FromRoute] Guid id,
@@ -181,7 +182,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Returns a Rejected case to Draft so the Beneficiary can correct and resubmit the same case.
     /// </summary>
     [HttpPost("{id:guid}/return-to-draft")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> ReturnToDraftAsync(
         [FromRoute] Guid id,
@@ -201,7 +202,7 @@ public sealed class CasesController(ICaseService caseService) : ControllerBase
     /// Withdraws a submitted case before payout. Withdrawn cases cannot be reopened.
     /// </summary>
     [HttpPost("{id:guid}/withdraw")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(Roles = AppRoles.Beneficiary, Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<CaseDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> WithdrawCaseAsync(
         [FromRoute] Guid id,

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SANAD.API.Authorization;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Families;
 using SANAD.Domain.Constants;
@@ -15,7 +16,9 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
     /// Gets the family profile belonging to the authenticated Beneficiary.
     /// </summary>
     [HttpGet("me")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(
+        Roles = AppRoles.Beneficiary,
+        Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status404NotFound)]
@@ -69,7 +72,9 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
     /// Adds a new family member to the authenticated Beneficiary's family.
     /// </summary>
     [HttpPost("me/members")]
-    [Authorize(Roles = AppRoles.Beneficiary)]
+    [Authorize(
+        Roles = AppRoles.Beneficiary,
+        Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<FamilyMemberDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<FamilyMemberDto>), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiResponse<FamilyMemberDto>), StatusCodes.Status401Unauthorized)]
@@ -96,7 +101,9 @@ public sealed class FamiliesController(IFamilyService familyService) : Controlle
     /// Gets a family profile by ID. Allowed for the owning Beneficiary or authorized staff (DocumentReviewer, Manager).
     /// </summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = $"{AppRoles.Beneficiary},{AppRoles.DocumentReviewer},{AppRoles.Manager}")]
+    [Authorize(
+        Roles = $"{AppRoles.Beneficiary},{AppRoles.DocumentReviewer},{AppRoles.Manager}",
+        Policy = AuthorizationPolicies.CompletedBeneficiaryOnboarding)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiResponse<FamilyDto>), StatusCodes.Status404NotFound)]

@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { renderApp } from '../../test/test-utils'
 
 describe('LoginPage', () => {
-  it('is not routed; home renders the template page', async () => {
+  it('renders the Arabic login form', async () => {
     renderApp(['/login'])
 
-    expect(await screen.findByRole('heading', { name: 'كل تبرع يصل إلى من يحتاجه' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'تسجيل الدخول' })).toBeInTheDocument()
+    expect(screen.getByLabelText('البريد الإلكتروني')).toBeInTheDocument()
+    expect(screen.getByLabelText('كلمة المرور')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'إنشاء حساب' })).toHaveAttribute('href', '/register')
   })
 })

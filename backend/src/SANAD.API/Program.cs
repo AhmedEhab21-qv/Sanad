@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -125,7 +126,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicies.StaffAdministration,
         policy => policy.RequireRole(SANAD.Domain.Constants.AppRoles.SuperAdmin));
+    options.AddPolicy(
+        AuthorizationPolicies.CompletedBeneficiaryOnboarding,
+        policy => policy.AddRequirements(new CompletedBeneficiaryOnboardingRequirement()));
 });
+builder.Services.AddScoped<IAuthorizationHandler, CompletedBeneficiaryOnboardingHandler>();
 
 var loginRateLimit = builder.Configuration
     .GetSection(LoginRateLimitOptions.SectionName)

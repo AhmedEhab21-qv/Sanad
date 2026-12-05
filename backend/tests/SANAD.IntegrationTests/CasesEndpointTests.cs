@@ -405,6 +405,16 @@ public sealed class CasesEndpointTests(SanadWebApplicationFactory factory)
     private async Task<(string Email, string Password, Guid FamilyId)> CreateBeneficiaryWithFamilyAsync()
     {
         var (email, password) = await CreateUserAsync(AppRoles.Beneficiary);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = await users.FindByEmailAsync(email);
+            Assert.NotNull(user);
+            user.IsOnboardingComplete = false;
+            var update = await users.UpdateAsync(user);
+            Assert.True(update.Succeeded);
+        }
+
         var token = await LoginAsync(email, password);
         var nationalId = NewNationalId();
 
