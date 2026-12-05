@@ -341,9 +341,13 @@ unresolved. Their presence does not indicate that they have been implemented.
 - **FR-AUTH-3:** Public registration shall offer exactly two paths: Donor or
   Beneficiary. The system assigns the corresponding mutually exclusive public
   role. Public registration must never offer or assign staff roles.
-- **FR-AUTH-4:** A Beneficiary registration creates a family assistance
-  account/application path; it does not automatically make that family
-  eligible or approved for assistance.
+- **FR-AUTH-4:** Beneficiary registration creates an Identity account in
+  `Pending Onboarding`. The Beneficiary may authenticate to complete family
+  onboarding, but normal Beneficiary features remain unavailable until the
+  family is created and linked successfully. Completing onboarding creates the
+  family and its supplied members, links the family to the existing Identity
+  user, and marks onboarding complete in one database transaction. This does
+  not make the family eligible or approved for assistance.
 - **FR-AUTH-5:** Donor email verification is deferred from the MVP to a later
   phase. During the MVP, Donors may register, sign in, and refresh tokens while
   `EmailConfirmed` is false. An unverified email shall not be treated as proof
@@ -409,13 +413,17 @@ the structural National ID parser.
   members, subject to National ID validation and privacy requirements.
   Authorized staff may perform only the family/case operations explicitly
   assigned to their role; Field Officers must not perform family registration.
-- **FR-CASE-1a:** Each Beneficiary account owns exactly one family, and each
-  family has exactly one primary Beneficiary account. Link the family to the
-  existing ASP.NET Core Identity user ID; do not create a duplicate Identity
-  user entity. Establish the account and family ownership link atomically so a
-  Beneficiary account cannot exist without its family or own multiple
-  families. This ownership link does not change the responsibilities of
-  `FAMILY` or `FAMILYMEMBER`.
+- **FR-CASE-1a:** A Beneficiary Identity account may initially exist without a
+  family while its onboarding state is `Pending Onboarding`; during this state,
+  it may access only authentication, the current-user endpoint, and the family
+  onboarding operation. Normal Beneficiary features shall be denied until
+  onboarding is complete. Completing onboarding shall atomically create the
+  family and supplied family members, link the family to the existing ASP.NET
+  Core Identity user ID, and mark onboarding complete. Each completed
+  Beneficiary account owns exactly one family, and each family has exactly one
+  primary Beneficiary account. Do not create a duplicate Identity user entity.
+  This ownership link does not change the responsibilities of `FAMILY` or
+  `FAMILYMEMBER`.
 - **FR-CASE-2:** A case shall be associated with its family through an
   internal identifier and shall use an anonymous Case ID in operational
   workflows.
@@ -981,12 +989,13 @@ ERD.
   cases. Follow the remaining cardinalities in the approved ERD.
 - **DR-14a:** `FAMILY.PrimaryBeneficiaryUserId` is a required, unique string
   foreign key to the existing Identity `USER.Id`. It references a user with
-  the Beneficiary role. Each family has exactly one primary Beneficiary and
-  each Beneficiary account owns exactly one family. Since a foreign key only
-  ensures that a Beneficiary has at most one family, account creation must
-  atomically create/link exactly one family for every Beneficiary account. Do
-  not create a duplicate user entity; `FAMILYMEMBER` remains owned by and
-  related to `FAMILY` as defined by the ERD.
+  the Beneficiary role. A Beneficiary account may remain without a family only
+  while in `Pending Onboarding`; normal Beneficiary features are denied in that
+  state. The onboarding operation atomically creates the family and supplied
+  members, links the family to the user, and marks onboarding complete. Each
+  completed Beneficiary account owns exactly one family, and each family has
+  exactly one primary Beneficiary. Do not create a duplicate user entity;
+  `FAMILYMEMBER` remains owned by and related to `FAMILY` as defined by the ERD.
 - **DR-14b:** `DONATION.DonorId` is nullable and references `DONOR` when
   non-null; null means guest donation. `DONATION.CategoryId` is nullable; null
   means general fund, and non-null references an approved donation category.
@@ -1328,11 +1337,13 @@ They are not evidence that the feature is already implemented.
   receipt/impact communication, which contains no family-identifying details.
 - **AC-11:** The monthly PDF is generated automatically and is downloadable
   by an authorized user.
-- **AC-12:** A Beneficiary account and its family are created/linked as one
-  operation; every Beneficiary account owns exactly one family, and the
-  required unique `FAMILY.PrimaryBeneficiaryUserId` prevents a family from
-  having multiple primary Beneficiary accounts or a Beneficiary from owning
-  multiple families.
+- **AC-12:** A newly registered Beneficiary may be in `Pending Onboarding`
+  without a family and cannot access normal Beneficiary features. Completing
+  onboarding atomically creates the family and supplied members, links it to
+  the existing Identity user, and marks onboarding complete. The required
+  unique `FAMILY.PrimaryBeneficiaryUserId` prevents a family from having
+  multiple primary Beneficiary accounts or a Beneficiary from owning multiple
+  families.
 - **AC-13:** An authenticated donation has a Donor reference and no guest
   receipt email; a guest donation has no Donor or category reference, records
   its guest receipt email, and is treated as general-fund income. Both flows

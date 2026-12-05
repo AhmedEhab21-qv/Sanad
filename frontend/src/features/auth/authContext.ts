@@ -6,6 +6,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean
   login: (email: string, password: string) => Promise<void>
   logout: () => void
+  markOnboardingComplete: () => void
   hasRole: (role: string) => boolean
 }
 

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '../../components/Alert'
+import { Button } from '../../components/Button'
 import { FormField } from '../../components/FormField'
 import { getApiErrorMessage } from '../../services/errors'
 import { useAuth } from './authContext'
@@ -32,12 +33,12 @@ export function LoginPage() {
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {}
     if (!email.trim()) {
-      errors.email = 'Email is required.'
+      errors.email = 'البريد الإلكتروني مطلوب.'
     } else if (!emailPattern.test(email.trim())) {
-      errors.email = 'Enter a valid email address.'
+      errors.email = 'أدخل بريدًا إلكترونيًا صحيحًا.'
     }
     if (!password) {
-      errors.password = 'Password is required.'
+      errors.password = 'كلمة المرور مطلوبة.'
     }
     return errors
   }
@@ -57,28 +58,28 @@ export function LoginPage() {
       await login(email.trim(), password)
       navigate(from, { replace: true })
     } catch (error: unknown) {
-      setSubmitError(getApiErrorMessage(error, 'Login failed. Please try again.'))
+      setSubmitError(getApiErrorMessage(error, 'تعذر تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى.'))
     } finally {
       setIsSubmitting(false)
     }
   }
 
   return (
-    <div className="login-page">
+    <div className="login-page" dir="rtl" lang="ar">
       <section className="login-card" aria-labelledby="login-heading">
         <div className="login-brand">
           <span className="brand-mark">S</span>
           <span>SANAD</span>
         </div>
-        <h1 id="login-heading">Sign in</h1>
-        <p className="muted">Access the SANAD management platform.</p>
+        <h1 id="login-heading">تسجيل الدخول</h1>
+        <p className="muted">سجّل الدخول للمتابعة إلى حسابك في سند.</p>
 
         {submitError && <Alert variant="error">{submitError}</Alert>}
 
         <form onSubmit={handleSubmit} noValidate>
           <FormField
             id="email"
-            label="Email"
+            label="البريد الإلكتروني"
             type="email"
             value={email}
             onChange={setEmail}
@@ -88,7 +89,7 @@ export function LoginPage() {
           />
           <FormField
             id="password"
-            label="Password"
+            label="كلمة المرور"
             type="password"
             value={password}
             onChange={setPassword}
@@ -96,10 +97,13 @@ export function LoginPage() {
             autoComplete="current-password"
             required
           />
-          <button type="submit" className="button button--primary button--full" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </button>
+          <Button type="submit" fullWidth disabled={isSubmitting}>
+            {isSubmitting ? 'جارٍ تسجيل الدخول…' : 'تسجيل الدخول'}
+          </Button>
         </form>
+        <p className="auth-switch">
+          ليس لديك حساب؟ <Link to="/register">إنشاء حساب</Link>
+        </p>
       </section>
     </div>
   )

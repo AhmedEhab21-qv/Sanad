@@ -37,7 +37,7 @@ public sealed class IdentityService(
             return AuthResult.Failure("Invalid email or password.");
         }
 
-        return AuthResult.Success(user.Id, user.Email ?? email, roles.ToArray());
+        return AuthResult.Success(user.Id, user.Email ?? email, roles.ToArray(), user.IsOnboardingComplete);
     }
 
     public async Task<AuthResult> GetAccountAsync(
@@ -57,7 +57,7 @@ public sealed class IdentityService(
             return AuthResult.Failure("Invalid account.");
         }
 
-        return AuthResult.Success(user.Id, user.Email ?? string.Empty, roles.ToArray());
+        return AuthResult.Success(user.Id, user.Email ?? string.Empty, roles.ToArray(), user.IsOnboardingComplete);
     }
 
     public async Task<bool> RegisterAsync(
@@ -76,7 +76,8 @@ public sealed class IdentityService(
         {
             UserName = email,
             Email = email,
-            EmailConfirmed = false
+            EmailConfirmed = false,
+            IsOnboardingComplete = publicRole != AppRoles.Beneficiary
         };
 
         var created = await users.CreateAsync(user, password);

@@ -140,9 +140,13 @@ exactly one primary Beneficiary account. The linked Identity user must have the
 Beneficiary role. This does not add a duplicate user entity or change the
 responsibilities or ownership of `FAMILY` and `FAMILYMEMBER`.
 The unique foreign key ensures each Identity user can be linked to at most one
-family; the Beneficiary account-creation workflow must atomically create/link
-exactly one family for every Beneficiary account, since the FK alone cannot
-enforce that reverse participation constraint.
+family. A Beneficiary account may remain without a family while it is in
+`Pending Onboarding`; normal Beneficiary features are denied until onboarding
+completes. The family onboarding operation atomically creates the family and
+supplied members, links the family to the existing Identity user, and marks
+onboarding complete. The FK and unique index prevent a family from having
+multiple primary Beneficiary accounts or a Beneficiary from owning multiple
+families.
 
 ### Family deactivation reason
 
@@ -243,7 +247,8 @@ the audit event. That remains pending.
 ASP.NET Core Identity owns authentication users, roles, and user-role
 relationships. The current implementation uses `ApplicationUser : IdentityUser`,
 `IdentityRole`, and one `AppDbContext`; the existing migration creates the
-standard tables.
+standard tables. `ApplicationUser.IsOnboardingComplete` records whether a
+Beneficiary may use normal Beneficiary features.
 
 The current Identity foundation seeds the eight approved roles, provisions an
 initial SuperAdmin from secure configuration, and optionally creates a
@@ -268,6 +273,25 @@ Do not create duplicate authentication tables or a second authentication system.
 `DONOR` remains a business entity and may be linked to the existing Identity user
 ID; it is not an alias for `AspNetUsers`. Other modules must reference the
 existing Identity user ID when an operation needs an associated user.
+
+### Progressive Beneficiary onboarding
+
+Beneficiary registration creates an Identity account with
+`IsOnboardingComplete` false. The account may log in, but server authorization
+denies normal Beneficiary features until family onboarding succeeds. Donor and
+staff accounts are onboarding-complete by default; Donor registration remains
+on the existing public registration flow.
+
+`POST /api/families` is the authenticated Beneficiary onboarding operation. It
+requires the family details and at least one family member. It creates the
+family and members, links the family through the unique
+`FAMILY.PrimaryBeneficiaryUserId`, and sets `IsOnboardingComplete` true in the
+same database transaction. A failure must leave both family data and onboarding
+state unchanged. The login response exposes the current onboarding state so
+the frontend can route incomplete Beneficiaries to onboarding. Backend
+authorization checks persisted onboarding state; UI routing is not the security
+boundary. Existing Beneficiary accounts are backfilled as complete when a
+family link exists and incomplete otherwise.
 
 The ERD declares `USER ||--o| DONOR`: a user has zero or one donor record, and
 each donor belongs to exactly one user; `DONOR.UserId` is unique. The ERD also
