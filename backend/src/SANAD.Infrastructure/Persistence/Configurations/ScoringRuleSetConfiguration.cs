@@ -9,6 +9,8 @@ public sealed class ScoringRuleSetConfiguration : IEntityTypeConfiguration<Scori
 {
     public void Configure(EntityTypeBuilder<ScoringRuleSet> builder)
     {
+        builder.ToTable("ScoringRuleSets");
+
         builder.HasKey(x => x.Id);
 
         // Each saved rule set is a new version; version numbers are unique.
