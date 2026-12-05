@@ -48,11 +48,9 @@ public sealed class FamilyService(
             return ApiResponse<FamilyDto>.Fail("User identifier is required.");
         }
 
-        // Rule DR-14a: Each Beneficiary account owns at most one family
-        var alreadyExists = await familyRepository.ExistsByBeneficiaryUserIdAsync(userId, cancellationToken);
-        if (alreadyExists)
+        if (request.Members is null || request.Members.Count == 0)
         {
-            return ApiResponse<FamilyDto>.Fail("This account already has a registered family profile.");
+            return ApiResponse<FamilyDto>.Fail("At least one family member is required.");
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -112,8 +110,11 @@ public sealed class FamilyService(
             family.Members.Add(member);
         }
 
-        await familyRepository.AddAsync(family, cancellationToken);
-        await familyRepository.SaveChangesAsync(cancellationToken);
+        var completed = await familyRepository.CompleteOnboardingAsync(family, userId, cancellationToken);
+        if (!completed)
+        {
+            return ApiResponse<FamilyDto>.Fail("Family onboarding is already complete or the account is unavailable.");
+        }
 
         return ApiResponse<FamilyDto>.Ok(MapFamilyToDto(family));
     }

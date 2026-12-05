@@ -6,4 +6,5 @@ public sealed record LoginResponse(
     string RefreshToken,
     DateTime RefreshTokenExpiresAtUtc,
     string Email,
-    IReadOnlyList<string> Roles);
+    IReadOnlyList<string> Roles,
+    bool IsOnboardingComplete);

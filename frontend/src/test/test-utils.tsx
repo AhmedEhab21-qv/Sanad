@@ -2,15 +2,29 @@ import { render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../app/App'
 import { AuthProvider } from '../features/auth/AuthProvider'
+import { AuthContext, type AuthContextValue } from '../features/auth/authContext'
+import type { AuthenticatedUser } from '../types/auth'
 
-export function renderApp(initialEntries: string[] = ['/']) {
-  return render(
+export function renderApp(initialEntries: string[] = ['/'], user?: AuthenticatedUser) {
+  const app = (
     <MemoryRouter initialEntries={initialEntries}>
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    </MemoryRouter>,
+      <App />
+    </MemoryRouter>
   )
+  if (!user) {
+    return render(<AuthProvider>{app}</AuthProvider>)
+  }
+
+  const authValue: AuthContextValue = {
+    user,
+    isAuthenticated: true,
+    login: async () => {},
+    logout: () => {},
+    markOnboardingComplete: () => {},
+    hasRole: (role) => user.roles.includes(role),
+  }
+
+  return render(<AuthContext.Provider value={authValue}>{app}</AuthContext.Provider>)
 }
 
 export function axiosResponse<T>(data: T) {

@@ -1,26 +1,52 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { Button } from '../components/Button'
+import { AppRoles } from '../types/roles'
 import { useAuth } from '../features/auth/authContext'
+import { useNavigate } from 'react-router-dom'
 
 export function AppLayout() {
-  const { user } = useAuth()
+  const { user, logout, hasRole } = useAuth()
+  const navigate = useNavigate()
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" dir="rtl" lang="ar">
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark">S</span>
           <span>SANAD</span>
         </div>
 
-        <nav className="app-nav" aria-label="Main navigation">
-          <NavLink to="/" end>
-            Dashboard
-          </NavLink>
-          <NavLink to="/manager">Manager</NavLink>
-        </nav>
+        {user?.isOnboardingComplete && (
+          <nav className="app-nav" aria-label="التنقل الرئيسي">
+            {hasRole(AppRoles.Beneficiary) && (
+              <>
+                <NavLink to="/beneficiary/cases">طلباتي</NavLink>
+                <NavLink to="/beneficiary/family">أسرتي</NavLink>
+              </>
+            )}
+            {hasRole(AppRoles.Manager) && <NavLink to="/manager">إدارة الأسر</NavLink>}
+            {hasRole(AppRoles.DocumentReviewer) && (
+              <>
+                <NavLink to="/reviewer/cases">مراجعة الحالات</NavLink>
+                <NavLink to="/reviewer/families">الأسر</NavLink>
+              </>
+            )}
+            {hasRole(AppRoles.FieldOfficer) && <NavLink to="/field-officer/cases">التقييم الميداني</NavLink>}
+          </nav>
+        )}
 
         <div className="header-actions">
-          <span className="header-email">{user?.email ?? 'Guest'}</span>
+          <span className="header-email" dir="ltr">{user?.email}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              logout()
+              navigate('/login', { replace: true })
+            }}
+          >
+            تسجيل الخروج
+          </Button>
         </div>
       </header>
 
