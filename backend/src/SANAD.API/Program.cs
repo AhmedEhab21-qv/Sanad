@@ -18,6 +18,7 @@ using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
 
+using SANAD.Application.Features.Allocations;
 using SANAD.Application.Features.Payouts;
 
 
@@ -189,6 +190,8 @@ builder.Services.AddSingleton(
     builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
+builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
+builder.Services.AddScoped<IAllocationService, AllocationService>();
 
 
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();

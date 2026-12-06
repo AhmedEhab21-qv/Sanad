@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SANAD.Domain.Entities;
+using SANAD.Domain.Models;
 
 namespace SANAD.Infrastructure.Persistence.Configurations;
 
@@ -33,7 +34,11 @@ public sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEn
         builder.HasIndex(x => x.AllocationId);
         builder.HasIndex(x => x.PayoutId);
 
-        // The Donation foreign key is added once the Donation entity exists on the shared branch.
+        builder.HasOne<Donation>()
+            .WithMany()
+            .HasForeignKey(x => x.DonationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<DonationAllocation>()
             .WithMany()
             .HasForeignKey(x => x.AllocationId)

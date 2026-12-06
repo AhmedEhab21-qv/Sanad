@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SANAD.Domain.Entities;
+using SANAD.Domain.Models;
 
 namespace SANAD.Infrastructure.Persistence.Configurations;
 
@@ -14,7 +15,11 @@ public sealed class DonationAllocationConfiguration : IEntityTypeConfiguration<D
         builder.Property(x => x.Amount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.AllocatedAt).IsRequired();
 
-        // The Donation foreign key is added once Module 3's entity is merged into the shared branch.
+        builder.HasOne<Donation>()
+            .WithMany()
+            .HasForeignKey(x => x.DonationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<Case>()
             .WithMany()
             .HasForeignKey(x => x.CaseId)

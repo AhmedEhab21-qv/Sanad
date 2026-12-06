@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SANAD.Domain.Entities;
+using SANAD.Domain.Models;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Configurations;
 
@@ -111,5 +112,17 @@ public class PayoutModelConfigurationTests
         var foreignKeys = GetModel(context).FindEntityType(typeof(DonationAllocation))!.GetForeignKeys();
 
         Assert.Contains(foreignKeys, key => key.PrincipalEntityType.ClrType == typeof(SpecificNeed));
+    }
+
+    [Theory]
+    [InlineData(typeof(LedgerEntry))]
+    [InlineData(typeof(DonationAllocation))]
+    public void LedgerAndAllocation_AreLinkedToTheirDonation(Type entity)
+    {
+        using var context = CreateContext();
+
+        var foreignKeys = GetModel(context).FindEntityType(entity)!.GetForeignKeys();
+
+        Assert.Contains(foreignKeys, key => key.PrincipalEntityType.ClrType == typeof(Donation));
     }
 }
