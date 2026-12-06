@@ -14,6 +14,7 @@ import {
 import { CaseSurveyForm } from './components/CaseSurveyForm'
 import { getHousingTypeLabel } from './types'
 import type { CaseRecord, CaseSurvey } from './types'
+import { DocumentsSection } from '../documents/DocumentsSection'
 
 const statusLabels: Record<string, string> = {
   Draft: 'مسودة',
@@ -211,6 +212,7 @@ export function CaseDetailsPage() {
           <p className="muted">لا توجد قرارات مراجعة مسجلة بعد.</p>
         )}
       </section>
+      <DocumentsSection caseId={caseId} mode="beneficiary" caseStatus={caseRecord.status} />
       <Link to="/beneficiary/cases" className="button button--ghost">العودة إلى طلباتي</Link>
     </section>
   )
