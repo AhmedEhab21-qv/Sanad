@@ -24,6 +24,7 @@ using SANAD.Application.Features.Payouts;
 using SANAD.Application.Features.StaffAdministration;
 
 using SANAD.Infrastructure.Configuration;
+using SANAD.Infrastructure.DependencyInjection;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Repositories;
@@ -205,6 +206,9 @@ builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>
     new SANAD.Infrastructure.Storage.LocalFileStorage(
         sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
         ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
+
+builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy

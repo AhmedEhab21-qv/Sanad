@@ -1,10 +1,10 @@
 namespace SANAD.UnitTests.Fakes;
 
-internal sealed class FixedTimeProvider(DateTimeOffset start) : TimeProvider
+public sealed class FixedTimeProvider(DateTimeOffset start) : TimeProvider
 {
-    private DateTimeOffset _now = start;
+    public DateTimeOffset Now { get; set; } = start;
 
-    public override DateTimeOffset GetUtcNow() => _now;
+    public override DateTimeOffset GetUtcNow() => Now;
 
-    public void Advance(TimeSpan span) => _now = _now.Add(span);
+    public void Advance(TimeSpan span) => Now = Now.Add(span);
 }
