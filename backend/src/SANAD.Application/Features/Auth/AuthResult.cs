@@ -8,10 +8,15 @@ public sealed record AuthResult(
     string? UserId,
     string? Email,
     IReadOnlyList<string> Roles,
+    bool IsOnboardingComplete,
     string? Error)
 {
-    public static AuthResult Success(string userId, string email, IReadOnlyList<string> roles) =>
-        new(true, userId, email, roles, null);
+    public static AuthResult Success(
+        string userId,
+        string email,
+        IReadOnlyList<string> roles,
+        bool isOnboardingComplete) =>
+        new(true, userId, email, roles, isOnboardingComplete, null);
 
-    public static AuthResult Failure(string error) => new(false, null, null, [], error);
+    public static AuthResult Failure(string error) => new(false, null, null, [], false, error);
 }

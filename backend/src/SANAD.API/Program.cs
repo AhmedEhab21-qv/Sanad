@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -130,7 +131,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicies.StaffAdministration,
         policy => policy.RequireRole(SANAD.Domain.Constants.AppRoles.SuperAdmin));
+    options.AddPolicy(
+        AuthorizationPolicies.CompletedBeneficiaryOnboarding,
+        policy => policy.AddRequirements(new CompletedBeneficiaryOnboardingRequirement()));
 });
+builder.Services.AddScoped<IAuthorizationHandler, CompletedBeneficiaryOnboardingHandler>();
 
 var loginRateLimit = builder.Configuration
     .GetSection(LoginRateLimitOptions.SectionName)
@@ -194,7 +199,12 @@ builder.Services.AddSingleton(
 builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
 builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
 builder.Services.AddScoped<IPayoutService, PayoutService>();
-
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
+builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
+    new SANAD.Infrastructure.Storage.LocalFileStorage(
+        sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
+        ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -203,6 +213,9 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .AllowAnyMethod()));
 
 builder.Services.AddHealthChecks();
+
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedRepository, SANAD.Infrastructure.Persistence.Repositories.SpecificNeedRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedService, SANAD.Application.Features.SpecificNeeds.SpecificNeedService>();
 
 var app = builder.Build();
 

@@ -31,6 +31,7 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
         Assert.False(string.IsNullOrWhiteSpace(body.Data.Token));
         Assert.Equal(email, body.Data.Email);
         Assert.Contains(AppRoles.Manager, body.Data.Roles);
+        Assert.True(body.Data.IsOnboardingComplete);
         Assert.True(body.Data.ExpiresAtUtc > DateTime.UtcNow);
     }
 
@@ -160,11 +161,13 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal(role, body.Data?.AccountType);
         Assert.False(body.Data?.RequiresEmailVerification);
+        Assert.Equal(role == AppRoles.Beneficiary, body.Data?.RequiresFamilyOnboarding);
 
         using var scope = Factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var user = await users.FindByEmailAsync(email);
         Assert.NotNull(user);
+        Assert.Equal(role != AppRoles.Beneficiary, user.IsOnboardingComplete);
         Assert.Equal(new[] { role }, await users.GetRolesAsync(user));
         Assert.False(user.EmailConfirmed);
     }
@@ -197,6 +200,7 @@ public sealed class AuthEndpointTests(SanadWebApplicationFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
         Assert.NotNull(login.Data);
+        Assert.True(login.Data.IsOnboardingComplete);
 
         var refreshResponse = await Client.PostAsJsonAsync(
             "/api/auth/refresh",

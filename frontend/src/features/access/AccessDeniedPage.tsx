@@ -2,12 +2,12 @@ import { Link } from 'react-router-dom'
 
 export function AccessDeniedPage() {
   return (
-    <section className="page">
+    <section className="page" dir="rtl" lang="ar">
       <div className="card card--centered">
-        <h1>Access denied</h1>
-        <p className="muted">Your account does not have permission to view this page.</p>
+        <h1>غير مسموح بالوصول</h1>
+        <p className="muted">لا يملك حسابك الصلاحية اللازمة لعرض هذه الصفحة.</p>
         <Link className="button button--primary" to="/">
-          Back to dashboard
+          العودة إلى الصفحة الرئيسية
         </Link>
       </div>
     </section>

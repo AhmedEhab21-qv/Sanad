@@ -35,6 +35,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<ApplicationUser>()
             .Property(user => user.IsActive)
             .HasDefaultValue(true);
+        builder.Entity<ApplicationUser>()
+            .Property(user => user.IsOnboardingComplete)
+            .HasDefaultValue(true);
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }
