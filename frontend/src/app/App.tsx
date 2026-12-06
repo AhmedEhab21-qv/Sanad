@@ -19,6 +19,9 @@ import { ManagerPage } from '../features/manager/ManagerPage'
 import { AppRoles } from '../types/roles'
 import { HomeRedirect } from './HomeRedirect'
 import { AppLayout } from '../layouts/AppLayout'
+import { ScoringRulesPage } from '../features/scoring/ScoringRulesPage'
+import { ReviewerCasePage } from '../features/documents/ReviewerCasePage'
+import { FieldOfficerNeedsPage } from '../features/needs/FieldOfficerNeedsPage'
 
 export default function App() {
   return (
@@ -61,6 +64,10 @@ export default function App() {
               path="manager/families/:familyId"
               element={<RoleRoute roles={[AppRoles.Manager]}><StaffFamilyDetailsPage /></RoleRoute>}
             />
+	    <Route
+              path="scoring-rules"
+              element={<RoleRoute roles={[AppRoles.SuperAdmin]}><ScoringRulesPage /></RoleRoute>}
+            />
             <Route
               path="reviewer/families"
               element={<RoleRoute roles={[AppRoles.DocumentReviewer]}><StaffFamilyListPage /></RoleRoute>}
@@ -74,8 +81,16 @@ export default function App() {
               element={<RoleRoute roles={[AppRoles.DocumentReviewer]}><DocumentReviewerQueuePage /></RoleRoute>}
             />
             <Route
+              path="reviewer/cases/:caseId"
+              element={<RoleRoute roles={[AppRoles.DocumentReviewer]}><ReviewerCasePage /></RoleRoute>}
+            />
+            <Route
               path="field-officer/cases"
               element={<RoleRoute roles={[AppRoles.FieldOfficer]}><FieldOfficerQueuePage /></RoleRoute>}
+            />
+            <Route
+              path="field-officer/cases/:caseId/needs"
+              element={<RoleRoute roles={[AppRoles.FieldOfficer]}><FieldOfficerNeedsPage /></RoleRoute>}
             />
             <Route
               path="field-officer/cases/:caseId"
