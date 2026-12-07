@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -17,6 +17,7 @@ using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
 using SANAD.Application.Features.StaffAdministration;
+using SANAD.Infrastructure;
 using SANAD.Infrastructure.Configuration;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
@@ -64,10 +65,12 @@ builder.Services.AddSwaggerGen(options =>
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default is not configured.");
-builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+builder.Services.AddDbContext<AppDbContext>((sp, options) =>
+{
+    options.UseSqlServer(connectionString);
+    options.AddInterceptors(sp.GetRequiredService<AuditLogAppendOnlyInterceptor>());
+});
 
-// AddIdentityCore registers password hashing, UserManager and RoleManager without
-// cookie authentication defaults, which would override the JWT default scheme.
 builder.Services.AddIdentityCore<ApplicationUser>(options =>
 {
     options.User.RequireUniqueEmail = true;
@@ -157,7 +160,6 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
-// Application services and their Infrastructure implementations.
 builder.Services.AddScoped<IIdentityService, IdentityService>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IRefreshTokenStore, IdentityRefreshTokenStore>();
@@ -174,9 +176,10 @@ builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
-builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddModule5Core();
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
@@ -206,7 +209,6 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
-// Roles are seeded in every environment. The initial Manager is development-only and opt-in.
 using (var scope = app.Services.CreateScope())
 {
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
@@ -235,7 +237,6 @@ using (var scope = app.Services.CreateScope())
 
 app.Run();
 
-// Required by WebApplicationFactory in integration tests.
 public partial class Program
 {
 }

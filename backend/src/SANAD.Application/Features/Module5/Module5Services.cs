@@ -1,4 +1,4 @@
-using SANAD.Domain.Constants;
+﻿using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 
 namespace SANAD.Application.Features.Module5;
@@ -46,6 +46,8 @@ public sealed class ReportService(IModule5Store store, TimeProvider clock) : IRe
     {
         if (string.IsNullOrWhiteSpace(generatedById)) throw new ArgumentException("GeneratedById is required.", nameof(generatedById));
         if (string.IsNullOrWhiteSpace(request.ReportType) || string.IsNullOrWhiteSpace(request.FilePath) || string.IsNullOrWhiteSpace(request.FileHash)) throw new ArgumentException("Report metadata is required.", nameof(request));
+        if (!SupportedReportTypes.Contains(request.ReportType.Trim())) throw new ArgumentException("Unsupported report type.", nameof(request));
+        if (!IsValidHexHash(request.FileHash.Trim())) throw new ArgumentException("Invalid report file hash format.", nameof(request));
         if (request.PeriodEnd < request.PeriodStart) throw new ArgumentException("PeriodEnd cannot precede PeriodStart.", nameof(request));
         MaxLength.Check(generatedById, 450, nameof(generatedById));
         MaxLength.Check(request.ReportType, 100, nameof(request.ReportType));
@@ -71,6 +73,22 @@ public sealed class ReportService(IModule5Store store, TimeProvider clock) : IRe
         return true;
     }
 
+    private static readonly HashSet<string> SupportedReportTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "AuditSummary",
+        "NotificationDeliverySummary",
+        "OperationalSummary"
+    };
+
+    private static bool IsValidHexHash(string hash)
+    {
+        if (string.IsNullOrWhiteSpace(hash) || hash.Length is < 32 or > 128)
+            return false;
+
+        return Uri.TryCreate("https://example.test/" + hash, UriKind.Absolute, out _)
+            && hash.All(Uri.IsHexDigit);
+    }
+
     private static ReportDto Map(Report x) => new(x.Id, x.GeneratedById, x.ReportType, x.PeriodStart, x.PeriodEnd, x.FilePath, x.FileHash, x.CreatedAt, x.IsDeleted, x.DeletedAt, x.DeletedById);
 }
 
@@ -86,7 +104,7 @@ public sealed class AuditLogService(IModule5Store store, TimeProvider clock) : I
         MaxLength.Check(command.EntityId, 450, nameof(command.EntityId));
         MaxLength.Check(command.OldValue, 4000, nameof(command.OldValue));
         MaxLength.Check(command.NewValue, 4000, nameof(command.NewValue));
-        var row = new AuditLog { Id = Guid.NewGuid(), UserId = string.IsNullOrWhiteSpace(command.UserId) ? null : command.UserId.Trim(), Action = command.Action.Trim(), EntityName = command.EntityName.Trim(), EntityId = command.EntityId.Trim(), OldValue = command.OldValue, NewValue = command.NewValue, At = command.AtUtc ?? clock.GetUtcNow().UtcDateTime };
+        var row = new AuditLog { Id = Guid.NewGuid(), UserId = string.IsNullOrWhiteSpace(command.UserId) ? null : command.UserId.Trim(), Action = command.Action.Trim(), EntityName = command.EntityName.Trim(), EntityId = command.EntityId.Trim(), OldValue = command.OldValue, NewValue = command.NewValue, At = clock.GetUtcNow().UtcDateTime };
         await store.AddAuditLogAsync(row, ct);
         await store.SaveChangesAsync(ct);
         return Map(row);
@@ -107,3 +125,5 @@ internal static class MaxLength
             throw new ArgumentException($"{name} exceeds {max} characters.", name);
     }
 }
+
+

@@ -1,4 +1,4 @@
-using SANAD.Application.Features.Module5;
+﻿using SANAD.Application.Features.Module5;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
 using Xunit;
@@ -39,7 +39,7 @@ public sealed class Module5ApplicationTests
 
         Assert.Equal(4, store.Audits.Count);
         Assert.Equal("StaffAccountCreated,StaffRoleChanged,StaffDeactivated,StaffActivated", string.Join(",", store.Audits.Select(x => x.Action)));
-        Assert.True(store.Audits.All(x => x.UserId == "actor" && x.EntityId == "target" && x.EntityName == "ApplicationUser" && x.At != default));
+        Assert.True(store.Audits.All(x => x.UserId == "actor" && x.EntityId == "target" && x.EntityName == "IdentityUser" && x.At != default));
         Assert.Equal("{\"roles\":[\"FieldOfficer\"]}", store.Audits[1].OldValue);
         Assert.Equal("{\"roles\":[\"Manager\"]}", store.Audits[1].NewValue);
         Assert.Equal("{\"isActive\":false}", store.Audits[2].NewValue);
@@ -49,11 +49,22 @@ public sealed class Module5ApplicationTests
     [InlineData("Passw0rd!")]
     [InlineData("someone@example.com")]
     [InlineData("eyJhbGciOiJIUzI1NiJ9.payload.signature")]
+    [InlineData(AppRoles.SuperAdmin)]
+    [InlineData(AppRoles.Beneficiary)]
     [InlineData(AppRoles.Donor)]
     public async Task StaffWriter_RejectsNonStaffRoleValues(string value)
     {
         var (store, writer) = Staff();
         await Assert.ThrowsAsync<ArgumentException>(() => writer.AccountCreatedAsync("actor", "target", value));
+        Assert.Equal(0, store.Audits.Count);
+    }
+
+    [Fact]
+    public async Task StaffWriter_RejectsRoleChangeWithDisallowedRole()
+    {
+        var (store, writer) = Staff();
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            writer.RoleChangedAsync("actor", "target", [AppRoles.Manager], [AppRoles.SuperAdmin]));
         Assert.Equal(0, store.Audits.Count);
     }
 
@@ -71,7 +82,15 @@ public sealed class Module5ApplicationTests
     {
         var store = new FakeStore();
         var service = new NotificationOutboxService(store, TimeProvider.System);
-        var request = new EnqueueNotificationRequest { UserId = "u1", Type = NotificationType.MonthlyReminder, Channel = NotificationChannel.Email, Subject = "تذكير", Body = "نص", CaseId = Guid.NewGuid() };
+        var request = new EnqueueNotificationRequest
+        {
+            UserId = "u1",
+            Type = NotificationType.MonthlyReminder,
+            Channel = NotificationChannel.Email,
+            Subject = "تذكير شهري",
+            Body = "يرجى متابعة الحساب",
+            CaseId = Guid.NewGuid()
+        };
 
         await Assert.ThrowsAsync<ArgumentException>(() => service.EnqueueAsync(request));
         Assert.Equal(0, store.Notifications.Count);
@@ -81,10 +100,17 @@ public sealed class Module5ApplicationTests
     public async Task Enqueue_KeepsArabicTextAndStartsQueued()
     {
         var service = new NotificationOutboxService(new FakeStore(), TimeProvider.System);
-        var result = await service.EnqueueAsync(new EnqueueNotificationRequest { UserId = "u1", Type = NotificationType.MonthlyReminder, Channel = NotificationChannel.Sms, Subject = "تذكير شهري", Body = "شكرًا لدعمكم" });
+        var result = await service.EnqueueAsync(new EnqueueNotificationRequest
+        {
+            UserId = "u1",
+            Type = NotificationType.MonthlyReminder,
+            Channel = NotificationChannel.Sms,
+            Subject = "تذكير شهري بالمتابعة",
+            Body = "نذكركم بمراجعة البيانات"
+        });
 
-        Assert.Equal("تذكير شهري", result.Subject);
-        Assert.Equal("شكرًا لدعمكم", result.Body);
+        Assert.Equal("تذكير شهري بالمتابعة", result.Subject);
+        Assert.Equal("نذكركم بمراجعة البيانات", result.Body);
         Assert.Equal(NotificationStatus.Queued, result.Status);
     }
 
