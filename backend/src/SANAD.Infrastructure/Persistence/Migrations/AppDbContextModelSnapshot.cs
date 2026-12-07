@@ -1349,6 +1349,12 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("SANAD.Domain.Models.Donation", null)
+                        .WithMany()
+                        .HasForeignKey("DonationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("SANAD.Domain.Entities.SpecificNeed", null)
                         .WithMany()
                         .HasForeignKey("NeedId")
@@ -1390,6 +1396,11 @@ namespace SANAD.Infrastructure.Persistence.Migrations
                     b.HasOne("SANAD.Domain.Entities.DonationAllocation", null)
                         .WithMany()
                         .HasForeignKey("AllocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SANAD.Domain.Models.Donation", null)
+                        .WithMany()
+                        .HasForeignKey("DonationId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SANAD.Domain.Entities.Payout", null)
