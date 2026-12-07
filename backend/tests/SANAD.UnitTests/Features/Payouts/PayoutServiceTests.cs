@@ -1,4 +1,4 @@
-using SANAD.Application.Features.Cases;
+﻿using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.Payouts;
 using SANAD.Domain.Constants;
 using SANAD.Domain.Entities;
@@ -17,13 +17,13 @@ public class PayoutServiceTests
     private readonly FakeCaseRepository _cases = new();
     private readonly FakeScoreResultRepository _scores = new();
     private readonly ICaseService _caseService;
-    private readonly FakeCaseService _caseControl;
+    private readonly PayoutCaseServiceFake _caseControl;
     private readonly FixedTimeProvider _time = new(new DateTimeOffset(2026, 12, 2, 9, 0, 0, TimeSpan.Zero));
     private readonly PayoutService _service;
 
     public PayoutServiceTests()
     {
-        (_caseService, _caseControl) = FakeCaseService.Create();
+        (_caseService, _caseControl) = PayoutCaseServiceFake.Create();
         _service = new PayoutService(_payouts, _cases, _caseService, _scores, new PayoutOptions(), _time);
     }
 

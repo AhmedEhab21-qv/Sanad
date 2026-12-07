@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using SANAD.Application.Common;
 using SANAD.Application.Features.Cases;
 
@@ -8,16 +8,16 @@ namespace SANAD.UnitTests.Fakes;
 /// Runtime stand-in for ICaseService. Only the payout hook is supported, so changes to the rest
 /// of Module 1's interface never break these tests.
 /// </summary>
-public class FakeCaseService : DispatchProxy
+public class PayoutCaseServiceFake : DispatchProxy
 {
     public List<(Guid CaseId, string ActorId)> Closed { get; } = [];
 
     public bool CloseSucceeds { get; set; } = true;
 
-    public static (ICaseService Service, FakeCaseService Control) Create()
+    public static (ICaseService Service, PayoutCaseServiceFake Control) Create()
     {
-        var service = Create<ICaseService, FakeCaseService>();
-        return (service, (FakeCaseService)(object)service);
+        var service = Create<ICaseService, PayoutCaseServiceFake>();
+        return (service, (PayoutCaseServiceFake)(object)service);
     }
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)

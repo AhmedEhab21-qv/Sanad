@@ -1,4 +1,3 @@
-// Keep these values aligned with the approved ERD (PAYOUT / PAYOUTAPPROVAL).
 export type PayoutStatus =
   | 'Requested'
   | 'Authorized'
@@ -30,7 +29,30 @@ export interface Payout {
   status: PayoutStatus
   method: PayoutMethod
   reference: string | null
+  isFinal?: boolean
   createdAt: string
   executedAt: string | null
   approvals: PayoutApproval[]
+}
+
+export interface CreatePayoutInput {
+  caseId: string
+  amount: number
+  method: PayoutMethod
+  isFinal: boolean
+}
+
+export interface AllocationItem {
+  id: string
+  donationId: string
+  caseId: string
+  needId: string | null
+  amount: number
+  allocatedAt: string
+}
+
+export interface AllocationRunResult {
+  allocationsCreated: number
+  totalAllocated: number
+  allocations: AllocationItem[]
 }

@@ -1,27 +1,35 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Alert } from '../../components/Alert'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { FormField } from '../../components/FormField'
 import { LoadingIndicator } from '../../components/LoadingIndicator'
+import { useAuth } from '../auth/authContext'
 import {
-  auditPayout,
+  approvePayoutAudit,
   authorizePayout,
+  createPayout,
   executePayout,
   listPayouts,
-} from '../../services/payoutMockService'
+  returnPayoutAudit,
+  runAllocations,
+} from '../../services/payoutService'
 import { getApiErrorMessage } from '../../services/errors'
-import type { Payout } from '../../types/payout'
+import type { Payout, PayoutMethod } from '../../types/payout'
 import { methodLabels, roleLabels, statusChipClass, statusLabels } from './payoutLabels'
 import { getAvailableAction } from './payoutRules'
 
-const previewRoles = ['Manager', 'PayoutAuditor', 'Treasurer'] as const
+const payoutRoleOrder = ['Manager', 'PayoutAuditor', 'Treasurer'] as const
+const payoutMethods: PayoutMethod[] = ['Bank', 'Wallet', 'Cash']
 
 const moneyFormat = new Intl.NumberFormat('ar-EG', { style: 'currency', currency: 'EGP' })
 const dateFormat = new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium' })
 
 export function PayoutsPage() {
-  const [role, setRole] = useState<string>('Manager')
+  const { hasRole } = useAuth()
+  const activeRole = payoutRoleOrder.find((item) => hasRole(item)) ?? ''
+  const isManager = hasRole('Manager')
+
   const [payouts, setPayouts] = useState<Payout[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -32,9 +40,15 @@ export function PayoutsPage() {
   const [reference, setReference] = useState('')
   const [fieldError, setFieldError] = useState('')
 
-  const actorId = `preview-${role}`
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [newCaseId, setNewCaseId] = useState('')
+  const [newAmount, setNewAmount] = useState('')
+  const [newMethod, setNewMethod] = useState<PayoutMethod>('Bank')
+  const [newIsFinal, setNewIsFinal] = useState(false)
+  const [createError, setCreateError] = useState('')
+
   const selected = payouts.find((item) => item.id === selectedId) ?? null
-  const action = selected ? getAvailableAction(role, selected.status) : null
+  const action = selected ? getAvailableAction(activeRole, selected.status) : null
 
   async function reload() {
     try {
@@ -79,7 +93,7 @@ export function PayoutsPage() {
     setError('')
   }
 
-  async function run(task: () => Promise<void>, message: string) {
+  async function run(task: () => Promise<unknown>, message: string) {
     setIsBusy(true)
     setError('')
     setSuccess('')
@@ -98,12 +112,12 @@ export function PayoutsPage() {
 
   function handleAuthorize() {
     if (!selected) return
-    void run(() => authorizePayout(selected.id, actorId), 'تم اعتماد عملية الصرف.')
+    void run(() => authorizePayout(selected.id), 'تم اعتماد عملية الصرف.')
   }
 
   function handleApprove() {
     if (!selected) return
-    void run(() => auditPayout(selected.id, actorId, 'Approved', comment), 'تمت الموافقة على عملية الصرف.')
+    void run(() => approvePayoutAudit(selected.id, comment), 'تمت الموافقة على عملية الصرف.')
   }
 
   function handleReturn() {
@@ -113,7 +127,7 @@ export function PayoutsPage() {
       return
     }
     setFieldError('')
-    void run(() => auditPayout(selected.id, actorId, 'Returned', comment), 'تم إرجاع عملية الصرف للمدير.')
+    void run(() => returnPayoutAudit(selected.id, comment), 'تم إرجاع عملية الصرف للمدير.')
   }
 
   function handleExecute() {
@@ -123,7 +137,55 @@ export function PayoutsPage() {
       return
     }
     setFieldError('')
-    void run(() => executePayout(selected.id, actorId, reference), 'تم تنفيذ عملية الصرف.')
+    void run(() => executePayout(selected.id, reference), 'تم تنفيذ عملية الصرف.')
+  }
+
+  async function handleRunAllocations() {
+    setIsBusy(true)
+    setError('')
+    setSuccess('')
+    try {
+      const result = await runAllocations()
+      setSuccess(
+        `تم تنفيذ التوزيع: إنشاء ${result.allocationsCreated} تخصيص بإجمالي ${moneyFormat.format(result.totalAllocated)}.`,
+      )
+    } catch (reason: unknown) {
+      setError(getApiErrorMessage(reason, 'تعذر تشغيل التوزيع التلقائي.'))
+    } finally {
+      setIsBusy(false)
+    }
+  }
+
+  async function handleCreatePayout(event: FormEvent) {
+    event.preventDefault()
+    const amountValue = Number(newAmount)
+    if (!newCaseId.trim() || !Number.isFinite(amountValue) || amountValue <= 0) {
+      setCreateError('أدخل معرّف الحالة ومبلغًا صحيحًا أكبر من صفر.')
+      return
+    }
+
+    setCreateError('')
+    setIsBusy(true)
+    setError('')
+    setSuccess('')
+    try {
+      await createPayout({
+        caseId: newCaseId.trim(),
+        amount: amountValue,
+        method: newMethod,
+        isFinal: newIsFinal,
+      })
+      await reload()
+      setNewCaseId('')
+      setNewAmount('')
+      setNewIsFinal(false)
+      setShowCreateForm(false)
+      setSuccess('تم إنشاء طلب الصرف بنجاح.')
+    } catch (reason: unknown) {
+      setError(getApiErrorMessage(reason, 'تعذر إنشاء طلب الصرف.'))
+    } finally {
+      setIsBusy(false)
+    }
   }
 
   return (
@@ -132,33 +194,80 @@ export function PayoutsPage() {
         <h1>عمليات الصرف</h1>
         <p className="muted">
           تظهر هنا الحالة والمبلغ ورقم الحالة المجهول فقط، ولا تظهر هوية أي أسرة.
+          {activeRole ? ` (${roleLabels[activeRole]})` : ''}
         </p>
       </div>
 
-      <Alert variant="info">
-        نسخة تجريبية ببيانات وهمية: لا يوجد API للصرف بعد. اختر الدور لتجربة خطوات الاعتماد.
-      </Alert>
+      {isManager && (
+        <div className="toolbar">
+          <Button variant="secondary" onClick={() => void handleRunAllocations()} disabled={isBusy}>
+            تشغيل التوزيع التلقائي
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setShowCreateForm((current) => !current)
+              setCreateError('')
+            }}
+            disabled={isBusy}
+          >
+            {showCreateForm ? 'إغلاق نموذج الصرف' : 'إنشاء عملية صرف'}
+          </Button>
+        </div>
+      )}
 
-      <div className="toolbar">
-        <label htmlFor="preview-role">الدور التجريبي</label>
-        <select
-          id="preview-role"
-          className="select"
-          value={role}
-          onChange={(event) => {
-            setRole(event.target.value)
-            setFieldError('')
-            setSuccess('')
-            setError('')
-          }}
-        >
-          {previewRoles.map((item) => (
-            <option key={item} value={item}>
-              {roleLabels[item]}
-            </option>
-          ))}
-        </select>
-      </div>
+      {isManager && showCreateForm && (
+        <Card title="إنشاء طلب صرف جديد">
+          <form onSubmit={(event) => void handleCreatePayout(event)}>
+            <FormField
+              id="new-payout-case-id"
+              label="معرّف الحالة (Case ID)"
+              value={newCaseId}
+              onChange={setNewCaseId}
+              required
+            />
+            <FormField
+              id="new-payout-amount"
+              label="المبلغ (ج.م)"
+              type="number"
+              value={newAmount}
+              onChange={setNewAmount}
+              required
+            />
+            <div className="field">
+              <label htmlFor="new-payout-method">طريقة الصرف</label>
+              <select
+                id="new-payout-method"
+                className="select"
+                value={newMethod}
+                onChange={(event) => setNewMethod(event.target.value as PayoutMethod)}
+              >
+                {payoutMethods.map((item) => (
+                  <option key={item} value={item}>
+                    {methodLabels[item]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={newIsFinal}
+                  onChange={(event) => setNewIsFinal(event.target.checked)}
+                />{' '}
+                صرف نهائي (إغلاق الحالة عند التنفيذ)
+              </label>
+            </div>
+            {createError && <Alert variant="error">{createError}</Alert>}
+            <div className="action-row">
+              <Button type="submit" disabled={isBusy}>
+                إرسال طلب الصرف
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
 
       {error && <Alert variant="error">{error}</Alert>}
       {success && <Alert variant="success">{success}</Alert>}
@@ -223,6 +332,12 @@ export function PayoutsPage() {
                 <span className={statusChipClass[selected.status]}>{statusLabels[selected.status]}</span>
               </dd>
             </div>
+            {selected.isFinal !== undefined && (
+              <div>
+                <dt>صرف نهائي</dt>
+                <dd>{selected.isFinal ? 'نعم' : 'لا'}</dd>
+              </div>
+            )}
             {selected.reference && (
               <div>
                 <dt>مرجع التحويل</dt>
