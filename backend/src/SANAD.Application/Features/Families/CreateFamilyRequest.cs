@@ -21,5 +21,6 @@ public sealed class CreateFamilyRequest
     [StringLength(100, ErrorMessage = "Governorate cannot exceed 100 characters.")]
     public required string Governorate { get; set; }
 
+    [MinLength(1, ErrorMessage = "At least one family member is required.")]
     public List<CreateFamilyMemberRequest> Members { get; set; } = [];
 }

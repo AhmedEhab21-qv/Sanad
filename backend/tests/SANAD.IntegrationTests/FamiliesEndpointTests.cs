@@ -14,6 +14,110 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
     : IntegrationTestBase(factory)
 {
     [Fact]
+    public async Task Beneficiary_OnboardingCompletesAtomicallyAndUnlocksFeatures()
+    {
+        var email = $"onboarding-{Guid.NewGuid():N}@example.test";
+        var registration = await Client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email,
+            password = TestPassword,
+            accountType = AppRoles.Beneficiary
+        });
+        Assert.Equal(HttpStatusCode.Created, registration.StatusCode);
+
+        var token = await LoginAsync(email, TestPassword);
+        using (var pendingFamilyRequest = GetWithToken("/api/families/me", token))
+        {
+            var pendingFamilyResponse = await Client.SendAsync(pendingFamilyRequest);
+            Assert.Equal(HttpStatusCode.Forbidden, pendingFamilyResponse.StatusCode);
+        }
+
+        using (var pendingCasesRequest = GetWithToken("/api/cases/me", token))
+        {
+            var pendingCasesResponse = await Client.SendAsync(pendingCasesRequest);
+            Assert.Equal(HttpStatusCode.Forbidden, pendingCasesResponse.StatusCode);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/families")
+        {
+            Content = JsonContent.Create(new
+            {
+                headFullName = "مريم علي",
+                address = "القاهرة",
+                phone = "+201234567890",
+                governorate = "القاهرة",
+                members = new[]
+                {
+                    new
+                    {
+                        fullName = "مريم علي",
+                        nationalId = NewNationalId(),
+                        birthDate = "1990-01-01",
+                        gender = "أنثى",
+                        relation = "رب الأسرة",
+                        isProvider = true
+                    }
+                }
+            })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var onboardingResponse = await Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, onboardingResponse.StatusCode);
+
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = await db.Users.SingleAsync(item => item.Email == email);
+            Assert.True(user.IsOnboardingComplete);
+            Assert.True(await db.Families.AnyAsync(item => item.PrimaryBeneficiaryUserId == user.Id));
+        }
+
+        using var completedFamilyRequest = GetWithToken("/api/families/me", token);
+        var completedFamilyResponse = await Client.SendAsync(completedFamilyRequest);
+        Assert.Equal(HttpStatusCode.OK, completedFamilyResponse.StatusCode);
+
+        using var completedCasesRequest = GetWithToken("/api/cases/me", token);
+        var completedCasesResponse = await Client.SendAsync(completedCasesRequest);
+        Assert.Equal(HttpStatusCode.OK, completedCasesResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Beneficiary_OnboardingWithoutMembersDoesNotCompleteAccount()
+    {
+        var email = $"onboarding-empty-{Guid.NewGuid():N}@example.test";
+        await Client.PostAsJsonAsync("/api/auth/register", new
+        {
+            email,
+            password = TestPassword,
+            accountType = AppRoles.Beneficiary
+        });
+
+        var token = await LoginAsync(email, TestPassword);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/families")
+        {
+            Content = JsonContent.Create(new
+            {
+                headFullName = "مريم علي",
+                address = "القاهرة",
+                phone = "+201234567890",
+                governorate = "القاهرة",
+                members = Array.Empty<object>()
+            })
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = await db.Users.SingleAsync(item => item.Email == email);
+        Assert.False(user.IsOnboardingComplete);
+        Assert.False(await db.Families.AnyAsync(item => item.PrimaryBeneficiaryUserId == user.Id));
+    }
+
+    [Fact]
     public async Task Manager_GetFamilyById_ReturnsIdentityProfileWithoutInternalFields()
     {
         var family = await CreateFamilyAsync();
@@ -278,6 +382,15 @@ public sealed class FamiliesEndpointTests(SanadWebApplicationFactory factory)
     private async Task<CreatedFamily> CreateFamilyAsync()
     {
         var (email, password) = await CreateUserAsync(AppRoles.Beneficiary);
+        using (var scope = Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = await db.Users.SingleOrDefaultAsync(item => item.Email == email);
+            Assert.NotNull(user);
+            user.IsOnboardingComplete = false;
+            await db.SaveChangesAsync();
+        }
+
         var token = await LoginAsync(email, password);
         var nationalId = NewNationalId();
 

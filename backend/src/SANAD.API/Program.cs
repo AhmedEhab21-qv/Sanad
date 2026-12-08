@@ -1,6 +1,7 @@
 ﻿using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -16,9 +17,16 @@ using SANAD.Application.Features.Auth;
 using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
+
+using SANAD.Application.Features.Allocations;
+using SANAD.Application.Features.Payouts;
+
+
 using SANAD.Application.Features.StaffAdministration;
 using SANAD.Infrastructure;
+
 using SANAD.Infrastructure.Configuration;
+using SANAD.Infrastructure.DependencyInjection;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Repositories;
@@ -128,7 +136,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         AuthorizationPolicies.StaffAdministration,
         policy => policy.RequireRole(SANAD.Domain.Constants.AppRoles.SuperAdmin));
+    options.AddPolicy(
+        AuthorizationPolicies.CompletedBeneficiaryOnboarding,
+        policy => policy.AddRequirements(new CompletedBeneficiaryOnboardingRequirement()));
 });
+builder.Services.AddScoped<IAuthorizationHandler, CompletedBeneficiaryOnboardingHandler>();
 
 var loginRateLimit = builder.Configuration
     .GetSection(LoginRateLimitOptions.SectionName)
@@ -174,11 +186,33 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
 builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(
+    builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
+builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
+builder.Services.AddScoped<IAllocationService, AllocationService>();
+
+
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
 builder.Services.AddModule5Core();
+builder.Services.AddSingleton(
+builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
+builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
+    new SANAD.Infrastructure.Storage.LocalFileStorage(
+        sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
+        ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
+
+builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
@@ -188,6 +222,9 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => poli
     .AllowAnyMethod()));
 
 builder.Services.AddHealthChecks();
+
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedRepository, SANAD.Infrastructure.Persistence.Repositories.SpecificNeedRepository>();
+builder.Services.AddScoped<SANAD.Application.Features.SpecificNeeds.ISpecificNeedService, SANAD.Application.Features.SpecificNeeds.SpecificNeedService>();
 
 var app = builder.Build();
 
