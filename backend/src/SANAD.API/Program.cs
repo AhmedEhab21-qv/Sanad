@@ -17,8 +17,15 @@ using SANAD.Application.Features.Auth;
 using SANAD.Application.Features.Cases;
 using SANAD.Application.Features.CurrentUser;
 using SANAD.Application.Features.Families;
+
+using SANAD.Application.Features.Allocations;
+using SANAD.Application.Features.Payouts;
+
+
 using SANAD.Application.Features.StaffAdministration;
+
 using SANAD.Infrastructure.Configuration;
+using SANAD.Infrastructure.DependencyInjection;
 using SANAD.Infrastructure.Identity;
 using SANAD.Infrastructure.Persistence;
 using SANAD.Infrastructure.Persistence.Repositories;
@@ -177,17 +184,34 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddSingleton<IEncryptionService, AesEncryptionService>();
 builder.Services.AddScoped<ICaseService, CaseService>();
 builder.Services.AddScoped<IFamilyService, FamilyService>();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(
+    builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
+builder.Services.AddScoped<IAllocationRepository, AllocationRepository>();
+builder.Services.AddScoped<IAllocationService, AllocationService>();
+
+
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetRepository, SANAD.Infrastructure.Persistence.Repositories.ScoringRuleSetRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.ScoringRules.IScoringRuleSetService, SANAD.Application.Features.ScoringRules.ScoringRuleSetService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoreResultRepository, SANAD.Infrastructure.Persistence.Repositories.ScoreResultRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Scoring.IScoringService, SANAD.Application.Features.Scoring.ScoringService>();
+builder.Services.AddSingleton(
+builder.Configuration.GetSection(PayoutOptions.SectionName).Get<PayoutOptions>() ?? new PayoutOptions());
+builder.Services.AddScoped<IPayoutRepository, PayoutRepository>();
+builder.Services.AddScoped<IPayoutService, PayoutService>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentRepository, SANAD.Infrastructure.Persistence.Repositories.DocumentRepository>();
 builder.Services.AddScoped<SANAD.Application.Features.Documents.IDocumentService, SANAD.Application.Features.Documents.DocumentService>();
 builder.Services.AddSingleton<SANAD.Application.Features.Documents.IFileStorage>(sp =>
     new SANAD.Infrastructure.Storage.LocalFileStorage(
         sp.GetRequiredService<IConfiguration>()["Storage:DocumentsRoot"]
         ?? Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "..", "sanad-files")));
+
+builder.Services.AddDonationsModule(builder.Configuration, builder.Environment);
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["http://localhost:5173"];
 builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy

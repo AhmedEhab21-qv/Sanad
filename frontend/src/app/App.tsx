@@ -16,6 +16,7 @@ import { StaffFamilyDetailsPage } from '../features/families/StaffFamilyDetailsP
 import { StaffFamilyListPage } from '../features/families/StaffFamilyListPage'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
 import { ManagerPage } from '../features/manager/ManagerPage'
+import { PayoutsPage } from '../features/payouts/PayoutsPage'
 import { AppRoles } from '../types/roles'
 import { HomeRedirect } from './HomeRedirect'
 import { AppLayout } from '../layouts/AppLayout'
@@ -60,6 +61,10 @@ export default function App() {
               element={<RoleRoute roles={[AppRoles.Beneficiary]}><CaseDetailsPage /></RoleRoute>}
             />
             <Route path="manager" element={<RoleRoute roles={[AppRoles.Manager]}><ManagerPage /></RoleRoute>} />
+            <Route
+              path="payouts"
+              element={<RoleRoute roles={[AppRoles.Manager, AppRoles.PayoutAuditor, AppRoles.Treasurer]}><PayoutsPage /></RoleRoute>}
+            />
             <Route
               path="manager/families/:familyId"
               element={<RoleRoute roles={[AppRoles.Manager]}><StaffFamilyDetailsPage /></RoleRoute>}

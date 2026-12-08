@@ -32,6 +32,9 @@ export function AppLayout() {
               </>
             )}
             {hasRole(AppRoles.FieldOfficer) && <NavLink to="/field-officer/cases">التقييم الميداني</NavLink>}
+            {(hasRole(AppRoles.Manager) || hasRole(AppRoles.PayoutAuditor) || hasRole(AppRoles.Treasurer)) && (
+              <NavLink to="/payouts">عمليات الصرف</NavLink>
+            )}
             {hasRole(AppRoles.SuperAdmin) && <NavLink to="/scoring-rules">قواعد التقييم</NavLink>}
           </nav>
         )}
