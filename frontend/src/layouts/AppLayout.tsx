@@ -35,6 +35,7 @@ export function AppLayout() {
             {(hasRole(AppRoles.Manager) || hasRole(AppRoles.PayoutAuditor) || hasRole(AppRoles.Treasurer)) && (
               <NavLink to="/payouts">عمليات الصرف</NavLink>
             )}
+            {hasRole(AppRoles.SuperAdmin) && <NavLink to="/scoring-rules">قواعد التقييم</NavLink>}
           </nav>
         )}
 

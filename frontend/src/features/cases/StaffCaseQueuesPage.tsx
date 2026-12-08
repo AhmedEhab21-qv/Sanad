@@ -64,12 +64,19 @@ function CaseQueue({ isFieldOfficer }: { isFieldOfficer: boolean }) {
               {item.submittedAt && (
                 <p className="muted">تاريخ التقديم: {new Date(item.submittedAt).toLocaleDateString('ar-EG')}</p>
               )}
-              {isFieldOfficer ? (
-                <Link className="button button--secondary" to={`/field-officer/cases/${item.id}`}>
-                  فتح التقييم
-                </Link>
+                         {isFieldOfficer ? (
+                <div className="row">
+                  <Link className="button button--secondary" to={`/field-officer/cases/${item.id}`}>
+                    فتح التقييم
+                  </Link>
+                  <Link className="button button--ghost" to={`/field-officer/cases/${item.id}/needs`}>
+                    الاحتياجات الخاصة
+                  </Link>
+                </div>
               ) : (
-                <p className="muted">لن يُعرض إجراء تحقق قبل توفر واجهة المستندات المعتمدة.</p>
+                <Link className="button button--secondary" to={`/reviewer/cases/${item.id}`}>
+                  فتح للمراجعة
+                </Link>
               )}
             </article>
           ))}
